@@ -23,8 +23,8 @@ export const en = {
   'nav.settings': 'Settings',
   'nav.noConversations': 'No conversations yet',
 
-  'chat.emptyTitle': 'Ask anything',
-  'chat.emptyHint': 'Your messages stay on this device. Add a page as context from the chip below.',
+  'chat.emptyTitle': 'Jarvis, help me with…',
+  'chat.emptyHint': 'Whatever you are reading, writing, or mulling over — start anywhere.',
   'chat.placeholder': 'Message Jarvis…',
   'chat.send': 'Send',
   'chat.stop': 'Stop',

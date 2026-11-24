@@ -106,6 +106,8 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
       .filter((part) => part.type === 'thinking')
       .map((part) => (part.type === 'thinking' ? part.text : ''))
       .join('');
+  // Reasoning is "active" only while it is the last thing being produced.
+  const thinkingActive = () => props.streaming && Boolean(thinking()) && !text();
 
   const startEdit = () => {
     setDraft(text());
@@ -147,36 +149,40 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
 
         <Show when={!isUser()}>
           <Show when={thinking()}>
-            <div class="mb-1 rounded-lg border border-[var(--border)] bg-[var(--panel)]">
-              <button
-                type="button"
-                class="flex w-full items-center gap-1 px-2 py-1 text-left text-[12px] text-[var(--muted)]"
-                onClick={() => setShowThinking((value) => !value)}
-              >
-                <ChevronRight
-                  size={12}
-                  class={`transition-transform ${showThinking() ? 'rotate-90' : ''}`}
-                />
+            <div
+              class="mb-1 cursor-pointer select-none rounded-lg border border-[var(--border)] bg-[var(--panel)]"
+              role="button"
+              tabindex={0}
+              aria-expanded={showThinking()}
+              onClick={() => setShowThinking((value) => !value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                setShowThinking((value) => !value);
+              }}
+            >
+              <div class="flex items-center gap-1 px-2 py-1 text-[12px] text-[var(--muted)]">
+                <Show
+                  when={thinkingActive()}
+                  fallback={
+                    <ChevronRight
+                      size={12}
+                      class={`transition-transform ${showThinking() ? 'rotate-90' : ''}`}
+                    />
+                  }
+                >
+                  <span class="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                </Show>
                 thinking
-              </button>
+              </div>
               <Show when={showThinking()}>
-                <div class="selectable whitespace-pre-wrap px-2 pb-2 text-[12px] text-[var(--muted)]">
+                <div class="whitespace-pre-wrap px-2 pb-2 text-[12px] text-[var(--muted)]">
                   {thinking()}
                 </div>
               </Show>
             </div>
           </Show>
-          <Show
-            when={text()}
-            fallback={
-              <Show when={props.streaming}>
-                <div class="flex items-center gap-2 py-2 text-[13px] text-[var(--muted)]">
-                  <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                  {t('common.loading')}
-                </div>
-              </Show>
-            }
-          >
+          <Show when={text()}>
             <Markdown content={text()} final={!props.streaming} />
           </Show>
         </Show>
@@ -356,9 +362,11 @@ export function MessageList() {
       }}
     >
       <Show when={pathMessages().length === 0}>
-        <div class="flex flex-col items-center justify-center gap-1 py-12 text-center">
-          <div class="text-[15px] font-semibold">{t('chat.emptyTitle')}</div>
-          <div class="max-w-[260px] text-[12px] text-[var(--muted)]">{t('chat.emptyHint')}</div>
+        <div class="flex min-h-full flex-col items-center justify-center gap-2 px-4 text-center">
+          <div class="text-[20px] font-semibold tracking-tight">{t('chat.emptyTitle')}</div>
+          <div class="max-w-[280px] text-[12.5px] leading-relaxed text-[var(--muted)]">
+            {t('chat.emptyHint')}
+          </div>
         </div>
       </Show>
 
@@ -368,12 +376,6 @@ export function MessageList() {
             <MessageItem message={message} streaming={state.streaming?.messageId === message.id} />
           )}
         </For>
-        <Show when={state.pending && !state.streaming?.messageId}>
-          <div class="flex items-center gap-2 text-[13px] text-[var(--muted)]">
-            <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-            {t('common.loading')}
-          </div>
-        </Show>
       </div>
     </div>
   );

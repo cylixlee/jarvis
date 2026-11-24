@@ -25,8 +25,8 @@ export const zhCN: Record<MsgKey, string> = {
   'nav.settings': '设置',
   'nav.noConversations': '还没有会话',
 
-  'chat.emptyTitle': '问点什么',
-  'chat.emptyHint': '消息只保存在本机。可以从下方把当前页面作为上下文附加进来。',
+  'chat.emptyTitle': 'Jarvis，帮我……',
+  'chat.emptyHint': '读到的、要写的、正在琢磨的，从哪儿开始都行。',
   'chat.placeholder': '给 Jarvis 发消息…',
   'chat.send': '发送',
   'chat.stop': '停止',
