@@ -261,3 +261,39 @@ body {
   color: var(--accent);
   text-decoration: underline;
 }
+
+/* Our custom code block owns the only rounded surface: neutralise markstream's
+   pre/code radius, padding and background so corners are not doubled. */
+.markstream-solid .jarvis-code pre.jarvis-code-pre {
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 0;
+  background: #0d1117;
+  overflow-x: auto;
+}
+.markstream-solid .jarvis-code pre.jarvis-code-pre code,
+.markstream-solid .jarvis-code pre.jarvis-code-pre code.hljs {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Task lists: keep the checkbox aligned and never let markstream's negative
+   indent push item text outside the panel. */
+.markstream-solid li:has(.checkbox-node) {
+  margin-left: 0;
+  list-style: none;
+}
+.markstream-solid .checkbox-node {
+  margin-right: 0.45em;
+}
+
+/* Empty HTML wrappers (e.g. task-list labels) should not add block margins. */
+.markstream-solid .markstream-nested-custom:empty {
+  display: none;
+  margin: 0;
+}

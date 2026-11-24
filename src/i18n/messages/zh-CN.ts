@@ -125,6 +125,12 @@ export const zhCN: Record<MsgKey, string> = {
   'onboarding.body': '添加一个服务商和你自己的 API Key 即可开始。除你主动发出的请求外，数据不会离开本机。',
   'onboarding.cta': '去配置服务商',
 
+  'selection.explain': '解释',
+  'selection.translate': '翻译',
+  'selection.rewrite': '改写',
+  'selection.summarize': '总结',
+  'selection.custom': '动作',
+
   'copy.copy': '复制',
   'copy.copied': '已复制',
 };

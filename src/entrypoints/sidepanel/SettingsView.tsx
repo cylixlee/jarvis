@@ -12,6 +12,7 @@ import {
   providerTypeValue,
 } from '@/core/providers';
 import { plain } from '@/core/plain';
+import { selectionActionLabel } from '@/core/selection';
 import { uid } from '@/core/storage/db';
 import { Dropdown, type DropdownOption } from '@/ui/Dropdown';
 import { actions, modelsFor, state } from './store';
@@ -526,10 +527,11 @@ function GeneralTab() {
                 <div class="flex gap-1">
                   <input
                     class="input"
-                    value={action.label}
-                    onInput={(event) =>
-                      setDraft('selectionActions', index(), 'label', event.currentTarget.value)
-                    }
+                    value={selectionActionLabel(action)}
+                    onInput={(event) => {
+                      setDraft('selectionActions', index(), 'label', event.currentTarget.value);
+                      setDraft('selectionActions', index(), 'id', undefined);
+                    }}
                   />
                   <button
                     type="button"

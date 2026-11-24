@@ -1,5 +1,6 @@
 import { For, Show, createEffect } from 'solid-js';
-import { Camera, FileText, ImagePlus, Send, Square, X } from 'lucide-solid';
+import { Camera, FileText, ImagePlus, Sparkles, X } from 'lucide-solid';
+import { selectionActionLabel } from '@/core/selection';
 import { actions, enabledProviders, state } from './store';
 import { ModelPicker } from './ModelPicker';
 import { formatNumber, t } from '@/i18n';
@@ -48,55 +49,64 @@ export function Composer() {
 
   return (
     <div class="border-t border-[var(--border)] bg-[var(--panel)] px-3 py-2">
-      <div class="mb-1 flex flex-wrap items-center gap-1">
-        <Show
-          when={state.page}
-          fallback={
-            <Show
-              when={state.pageSupported}
-              fallback={
-                <span class="text-[11px] text-[var(--muted)]">{t('chat.pageUnsupported')}</span>
-              }
-            >
-              <button type="button" class="btn btn-ghost text-[11px]" onClick={() => actions.attachPage()}>
-                <FileText size={13} />
-                {t('chat.attachPage')}
-              </button>
-            </Show>
-          }
-        >
-          <span class="chip">
-            <FileText size={12} />
-            <span title={state.page?.url}>{state.page?.title}</span>
-            <span class="opacity-70">
-              {t('chat.pageChars', { chars: formatNumber(state.page?.chars ?? 0) })}
-            </span>
-            <button
-              type="button"
-              class="btn btn-ghost btn-icon p-0 text-[11px]"
-              title={t('chat.removePage')}
-              onClick={() => actions.detachPage()}
-            >
-              <X size={12} />
-            </button>
-          </span>
-        </Show>
-
-        <Show when={state.selection.trim().length > 0}>
-          <span class="chip">
-            <span>{t('chat.selection', { chars: formatNumber(state.selection.length) })}</span>
-          </span>
-          <For each={state.settings.selectionActions}>
-            {(action) => (
+      <div class="mb-2 flex flex-col gap-1">
+        <div class="flex flex-wrap items-center gap-1">
+          <Show
+            when={state.page}
+            fallback={
+              <Show
+                when={state.pageSupported}
+                fallback={
+                  <span class="text-[11px] text-[var(--muted)]">{t('chat.pageUnsupported')}</span>
+                }
+              >
+                <button
+                  type="button"
+                  class="btn btn-ghost text-[11px]"
+                  onClick={() => actions.attachPage()}
+                >
+                  <FileText size={13} />
+                  {t('chat.attachPage')}
+                </button>
+              </Show>
+            }
+          >
+            <span class="chip">
+              <FileText size={12} />
+              <span title={state.page?.url}>{state.page?.title}</span>
+              <span class="opacity-70">
+                {t('chat.pageChars', { chars: formatNumber(state.page?.chars ?? 0) })}
+              </span>
               <button
                 type="button"
-                class="btn btn-ghost text-[11px]"
-                onClick={() => applySelectionAction(action.promptTemplate)}
+                class="btn btn-ghost btn-icon p-0 text-[11px]"
+                title={t('chat.removePage')}
+                onClick={() => actions.detachPage()}
               >
-                {action.label}
+                <X size={12} />
               </button>
-            )}
-          </For>
+            </span>
+          </Show>
+        </div>
+
+        <Show when={state.selection.trim().length > 0}>
+          <div class="flex items-center gap-1">
+            <span class="chip">{t('chat.selection', { chars: formatNumber(state.selection.length) })}</span>
+          </div>
+          <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+            <For each={state.settings.selectionActions}>
+              {(action) => (
+                <button
+                  type="button"
+                  class="btn btn-ghost shrink-0 whitespace-nowrap px-2 py-0.5 text-[11px]"
+                  onClick={() => applySelectionAction(action.promptTemplate)}
+                >
+                  <Sparkles size={11} />
+                  {selectionActionLabel(action)}
+                </button>
+              )}
+            </For>
+          </div>
         </Show>
       </div>
 
@@ -183,24 +193,20 @@ export function Composer() {
             fallback={
               <button
                 type="button"
-                class="btn btn-primary btn-icon"
-                title={t('chat.send')}
-                aria-label={t('chat.send')}
+                class="btn btn-primary shrink-0 px-3 py-1 text-[12px] font-medium"
                 disabled={!canSend()}
                 onClick={() => void submit()}
               >
-                <Send size={15} />
+                {t('chat.send')}
               </button>
             }
           >
             <button
               type="button"
-              class="btn btn-icon"
-              title={t('chat.stop')}
-              aria-label={t('chat.stop')}
+              class="btn shrink-0 px-3 py-1 text-[12px] font-medium"
               onClick={() => actions.abort()}
             >
-              <Square size={14} />
+              {t('chat.stop')}
             </button>
           </Show>
         </div>

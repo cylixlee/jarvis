@@ -144,6 +144,8 @@ export interface PageContext {
 }
 
 export interface SelectionAction {
+  /** Built-in action id; when present the label comes from i18n. */
+  id?: 'explain' | 'translate' | 'rewrite' | 'summarize';
   label: string;
   promptTemplate: string;
 }
@@ -185,10 +187,10 @@ export const DEFAULT_SETTINGS: Settings = {
     blocklist: [],
   },
   selectionActions: [
-    { label: 'Explain', promptTemplate: 'Explain the following selection from "{{title}}":\n\n{{selection}}' },
-    { label: 'Translate', promptTemplate: 'Translate the following selection into English (if it is already English, translate it into Chinese):\n\n{{selection}}' },
-    { label: 'Rewrite', promptTemplate: 'Rewrite the following selection more clearly, keep the meaning and the original language:\n\n{{selection}}' },
-    { label: 'Summarize', promptTemplate: 'Summarize the following selection in a few bullet points:\n\n{{selection}}' },
+    { id: 'explain', label: '', promptTemplate: 'Explain the following selection from "{{title}}":\n\n{{selection}}' },
+    { id: 'translate', label: '', promptTemplate: 'Translate the following selection into English (if it is already English, translate it into Chinese):\n\n{{selection}}' },
+    { id: 'rewrite', label: '', promptTemplate: 'Rewrite the following selection more clearly, keep the meaning and the original language:\n\n{{selection}}' },
+    { id: 'summarize', label: '', promptTemplate: 'Summarize the following selection in a few bullet points:\n\n{{selection}}' },
   ],
   selectionAutoSend: false,
   thinkingDefault: 'off',

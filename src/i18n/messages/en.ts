@@ -123,6 +123,12 @@ export const en = {
   'onboarding.body': 'Add a provider and your own API key to start. Nothing leaves this device except the requests you send.',
   'onboarding.cta': 'Configure a provider',
 
+  'selection.explain': 'Explain',
+  'selection.translate': 'Translate',
+  'selection.rewrite': 'Rewrite',
+  'selection.summarize': 'Summarize',
+  'selection.custom': 'Action',
+
   'copy.copy': 'Copy',
   'copy.copied': 'Copied',
 } as const;

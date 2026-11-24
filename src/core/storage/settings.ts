@@ -1,5 +1,6 @@
 import { storage } from 'wxt/utils/storage';
 import { plain } from '../plain';
+import { normalizeSelectionActions } from '../selection';
 import type { Settings } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 
@@ -14,7 +15,9 @@ export async function loadSettings(): Promise<Settings> {
     ...DEFAULT_SETTINGS,
     ...stored,
     pageContext: { ...DEFAULT_SETTINGS.pageContext, ...(stored?.pageContext ?? {}) },
-    selectionActions: stored?.selectionActions?.length ? stored.selectionActions : DEFAULT_SETTINGS.selectionActions,
+    selectionActions: stored?.selectionActions?.length
+      ? normalizeSelectionActions(stored.selectionActions)
+      : DEFAULT_SETTINGS.selectionActions,
   };
 }
 

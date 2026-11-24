@@ -274,24 +274,57 @@ export function MessageList() {
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   };
 
+  // Markdown renders asynchronously (and the final reload swaps DOM nodes), so a
+  // single scroll can land mid-message. Re-assert for about a second.
+  let settleTimers: ReturnType<typeof setTimeout>[] = [];
+  let settleUntil = 0;
+  const settleScroll = () => {
+    pinned = true;
+    settleUntil = Date.now() + 1600;
+    settleTimers.forEach(clearTimeout);
+    settleTimers = [0, 60, 160, 320, 640, 1000, 1500].map((delay) =>
+      setTimeout(() => {
+        pinned = true;
+        scrollToBottom();
+      }, delay),
+    );
+  };
+
   onMount(() => {
     const observer = new ResizeObserver(() => {
       if (pinned) scrollToBottom();
     });
     if (content) observer.observe(content);
-    scrollToBottom();
-    onCleanup(() => observer.disconnect());
+    settleScroll();
+    onCleanup(() => {
+      observer.disconnect();
+      settleTimers.forEach(clearTimeout);
+    });
   });
 
-  // Re-pin only when the conversation shape changes, not on every streamed token:
-  // a user who scrolled up during streaming must not be yanked back down.
+  // New messages and the end of a run both need a settle; streamed tokens do not,
+  // so a user who scrolled up mid-stream is not yanked back down.
   createEffect(
     on(
-      () => [pathMessages().length, state.streaming?.messageId ?? '', state.pending] as const,
-      () => {
-        pinned = true;
-        queueMicrotask(scrollToBottom);
-        requestAnimationFrame(scrollToBottom);
+      () => pathMessages().length,
+      () => settleScroll(),
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(
+      () => state.streaming?.messageId ?? '',
+      (current) => {
+        if (!current) settleScroll();
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(
+      () => state.pending,
+      (pending) => {
+        if (pending) pinned = true;
       },
       { defer: true },
     ),
@@ -303,6 +336,8 @@ export function MessageList() {
       class="flex-1 overflow-y-auto px-3 py-4"
       onScroll={() => {
         if (!scroller) return;
+        // Ignore the scroll events caused by the final DOM swap itself.
+        if (Date.now() < settleUntil) return;
         pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
       }}
     >
