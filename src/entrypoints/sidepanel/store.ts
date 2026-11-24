@@ -7,6 +7,7 @@ import type {
   PageContext,
   ProviderConfig,
   Settings,
+  ThinkingOpt,
 } from '@/core/types';
 import * as repo from '@/core/storage/repos';
 import { uid } from '@/core/storage/db';
@@ -90,7 +91,6 @@ function awaitPlaceholderSettings(): Settings {
     sendKey: 'enter',
     pageContext: { enabled: true, autoAttach: true, maxChars: 30000, blocklist: [] },
     selectionActions: [],
-    selectionAutoSend: false,
     thinkingDefault: 'off',
     showUsage: true,
     onboardingDone: false,
@@ -124,6 +124,10 @@ export function siblingsOf(message: ChatMessage): ChatMessage[] {
 
 export function activeConfig(): ProviderConfig | undefined {
   return state.providers.find((provider) => provider.id === state.activeConfigId);
+}
+
+export function effectiveThinking(): ThinkingOpt {
+  return activeConversation()?.params.thinking ?? state.settings.thinkingDefault;
 }
 
 export function enabledProviders(): ProviderConfig[] {
@@ -415,6 +419,16 @@ export const actions = {
       defaultModelId: modelId,
     };
     void actions.saveSettings(next);
+  },
+
+  setThinking(level: ThinkingOpt): void {
+    const conversation = activeConversation();
+    if (conversation) {
+      const params = { ...conversation.params, thinking: level };
+      void repo.patchConversation(conversation.id, { params });
+      patchLocalConversation(conversation.id, { params });
+    }
+    void actions.saveSettings({ ...state.settings, thinkingDefault: level });
   },
 
   async send(raw: string): Promise<void> {

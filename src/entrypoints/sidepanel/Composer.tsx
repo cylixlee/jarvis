@@ -39,12 +39,9 @@ export function Composer() {
       .replaceAll('{{selection}}', state.selection)
       .replaceAll('{{title}}', state.pageInfo?.title ?? '')
       .replaceAll('{{url}}', state.pageInfo?.url ?? '');
-    if (state.settings.selectionAutoSend) {
-      void actions.send(prompt);
-      return;
-    }
-    actions.setDraft(state.draft.trim() ? `${state.draft}\n\n${prompt}` : prompt);
-    textarea?.focus();
+    if (!prompt.trim()) return;
+    // Selection actions go straight to the model; they are not drafts.
+    void actions.send(prompt);
   };
 
   return (

@@ -165,7 +165,6 @@ export interface Settings {
     blocklist: string[];
   };
   selectionActions: SelectionAction[];
-  selectionAutoSend: boolean;
   thinkingDefault: ThinkingOpt;
   showUsage: boolean;
   onboardingDone: boolean;
@@ -192,7 +191,6 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'rewrite', label: '', promptTemplate: 'Rewrite the following selection more clearly, keep the meaning and the original language:\n\n{{selection}}' },
     { id: 'summarize', label: '', promptTemplate: 'Summarize the following selection in a few bullet points:\n\n{{selection}}' },
   ],
-  selectionAutoSend: false,
   thinkingDefault: 'off',
   showUsage: true,
   onboardingDone: false,

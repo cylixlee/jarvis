@@ -1,7 +1,23 @@
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
-import { Check, ChevronDown, Search } from 'lucide-solid';
-import { actions, enabledProviders, modelsFor, state } from './store';
+import { Brain, Check, ChevronDown, Search } from 'lucide-solid';
+import type { ThinkingOpt } from '@/core/types';
+import { actions, effectiveThinking, enabledProviders, modelsFor, state } from './store';
 import { t } from '@/i18n';
+
+const THINKING_LEVELS: ThinkingOpt[] = ['off', 'low', 'medium', 'high'];
+
+function thinkingColor(level: ThinkingOpt): string {
+  switch (level) {
+    case 'low':
+      return 'var(--think-low)';
+    case 'medium':
+      return 'var(--think-medium)';
+    case 'high':
+      return 'var(--think-high)';
+    default:
+      return 'var(--think-off)';
+  }
+}
 
 export function ModelPicker() {
   const [open, setOpen] = createSignal(false);
@@ -64,12 +80,15 @@ export function ModelPicker() {
           queueMicrotask(() => search?.focus());
         }}
       >
-        <span class="truncate">{current().model?.name ?? t('chat.selectModel')}</span>
+        <span class="flex min-w-0 items-center gap-1">
+          <Brain size={12} class="shrink-0" style={{ color: thinkingColor(effectiveThinking()) }} />
+          <span class="truncate">{current().model?.name ?? t('chat.selectModel')}</span>
+        </span>
         <ChevronDown size={14} class="shrink-0 opacity-70" />
       </button>
 
       <Show when={open()}>
-        <div class="dropdown-panel bottom-full mb-1 left-0 w-[290px]" role="listbox">
+        <div class="dropdown-panel is-static bottom-full mb-1 left-0 w-[290px]" role="listbox">
           <div class="sticky top-0 mb-1 bg-[var(--panel)] pb-1">
             <div class="flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1">
               <Search size={13} class="shrink-0 text-[var(--muted)]" />
@@ -91,7 +110,7 @@ export function ModelPicker() {
             </div>
           </div>
 
-          <div class="max-h-[280px] overflow-y-auto">
+          <div class="max-h-[40vh] overflow-y-auto">
             <Show
               when={groups().length > 0}
               fallback={<p class="px-2 py-3 text-[12px] text-[var(--muted)]">{t('chat.noModels')}</p>}
@@ -129,6 +148,26 @@ export function ModelPicker() {
                 )}
               </For>
             </Show>
+          </div>
+
+          <div class="mt-1 border-t border-[var(--border)] px-1 pt-1">
+            <div class="flex items-center gap-1 pb-1 text-[10px] uppercase tracking-wide text-[var(--muted)]">
+              <Brain size={11} />
+              {t('thinking.label')}
+            </div>
+            <div class="flex flex-wrap items-center gap-1 pb-1">
+              <For each={THINKING_LEVELS}>
+                {(level) => (
+                  <button
+                    type="button"
+                    class={`action-pill ${effectiveThinking() === level ? 'is-active' : ''}`}
+                    onClick={() => actions.setThinking(level)}
+                  >
+                    {t(`thinking.${level}` as 'thinking.off')}
+                  </button>
+                )}
+              </For>
+            </div>
           </div>
         </div>
       </Show>

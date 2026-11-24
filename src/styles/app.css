@@ -24,6 +24,10 @@
   --code-attr: #0550ae;
   --code-tag: #116329;
   --code-meta: #6e7781;
+  --think-off: #9ca3af;
+  --think-low: #2563eb;
+  --think-medium: #8b5cf6;
+  --think-high: #f97316;
   color-scheme: light;
 }
 
@@ -50,6 +54,10 @@
     --code-attr: #79c0ff;
     --code-tag: #7ee787;
     --code-meta: #8b949e;
+    --think-off: #6b7280;
+    --think-low: #60a5fa;
+    --think-medium: #a78bfa;
+    --think-high: #fb923c;
     color-scheme: dark;
   }
 }
@@ -76,6 +84,10 @@
   --code-attr: #79c0ff;
   --code-tag: #7ee787;
   --code-meta: #8b949e;
+  --think-off: #6b7280;
+  --think-low: #60a5fa;
+  --think-medium: #a78bfa;
+  --think-high: #fb923c;
   color-scheme: dark;
 }
 
@@ -149,6 +161,15 @@ body {
 }
 .btn-danger {
   color: var(--danger);
+}
+.btn-danger-solid {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn-danger-solid:hover {
+  background: var(--danger);
+  filter: brightness(1.08);
 }
 .btn-icon {
   padding: 0.35rem;
@@ -284,6 +305,18 @@ body {
 .action-pill:hover {
   border-color: var(--accent);
   color: var(--accent);
+}
+.action-pill.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Panel that hosts its own scrollable region (model list) without scrolling
+   the footer away. */
+.dropdown-panel.is-static {
+  overflow: visible;
+  max-height: none;
 }
 
 .markdown-body {

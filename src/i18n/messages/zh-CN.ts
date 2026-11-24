@@ -53,6 +53,12 @@ export const zhCN: Record<MsgKey, string> = {
   'chat.selectModel': '选择模型',
   'chat.searchModels': '搜索模型…',
   'chat.noModels': '没有匹配的模型',
+
+  'thinking.off': '关闭',
+  'thinking.low': '低',
+  'thinking.medium': '中',
+  'thinking.high': '高',
+  'thinking.label': '思考',
   'chat.noProvider': '尚未配置服务商',
   'chat.siblings': '{index} / {total}',
 
@@ -80,7 +86,6 @@ export const zhCN: Record<MsgKey, string> = {
   'general.blocklist': '永不附加这些站点',
   'general.blocklistHint': '每行一个域名，例如 mail.google.com',
   'general.selectionActions': '选区动作',
-  'general.selectionAutoSend': '选区动作直接发送',
 
   'providers.empty': '还没有服务商。添加一个即可开始对话。',
   'providers.add': '添加服务商',

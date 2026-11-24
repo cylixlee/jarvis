@@ -36,7 +36,7 @@ export function ConfirmButton(props: ConfirmButtonProps) {
               </button>
               <button
                 type="button"
-                class="btn btn-danger"
+                class="btn btn-danger-solid"
                 onClick={() => {
                   setOpen(false);
                   props.onConfirm();

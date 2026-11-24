@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
 import { Check, ChevronDown } from 'lucide-solid';
 
 export interface DropdownOption {
@@ -16,6 +16,7 @@ interface DropdownProps {
   align?: 'left' | 'right';
   upward?: boolean;
   disabled?: boolean;
+  icon?: JSX.Element;
 }
 
 export function Dropdown(props: DropdownProps) {
@@ -51,7 +52,10 @@ export function Dropdown(props: DropdownProps) {
         disabled={props.disabled}
         onClick={() => setOpen((value) => !value)}
       >
-        <span class="truncate">{selected()?.label ?? props.placeholder ?? ''}</span>
+        <span class="flex min-w-0 items-center gap-1.5">
+          <Show when={props.icon}>{props.icon}</Show>
+          <span class="truncate">{selected()?.label ?? props.placeholder ?? ''}</span>
+        </span>
         <ChevronDown size={14} class="shrink-0 opacity-70" />
       </button>
 

@@ -51,6 +51,12 @@ export const en = {
   'chat.selectModel': 'Select model',
   'chat.searchModels': 'Search models…',
   'chat.noModels': 'No matching model',
+
+  'thinking.off': 'Off',
+  'thinking.low': 'Low',
+  'thinking.medium': 'Medium',
+  'thinking.high': 'High',
+  'thinking.label': 'Thinking',
   'chat.noProvider': 'No provider configured',
   'chat.siblings': '{index} / {total}',
 
@@ -78,7 +84,6 @@ export const en = {
   'general.blocklist': 'Never attach these sites',
   'general.blocklistHint': 'One host per line, for example mail.google.com',
   'general.selectionActions': 'Selection actions',
-  'general.selectionAutoSend': 'Send selection actions immediately',
 
   'providers.empty': 'No provider yet. Add one to start chatting.',
   'providers.add': 'Add provider',

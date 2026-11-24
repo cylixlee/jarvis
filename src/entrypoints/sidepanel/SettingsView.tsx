@@ -512,14 +512,6 @@ function GeneralTab() {
 
       <div class="card p-2">
         <div class="mb-1 text-[12px] font-medium">{t('general.selectionActions')}</div>
-        <label class="flex items-center gap-2 text-[12px]">
-          <input
-            type="checkbox"
-            checked={draft.selectionAutoSend}
-            onChange={(event) => setDraft('selectionAutoSend', event.currentTarget.checked)}
-          />
-          {t('general.selectionAutoSend')}
-        </label>
         <div class="mt-2 flex flex-col gap-2">
           <For each={draft.selectionActions}>
             {(action, index) => (
