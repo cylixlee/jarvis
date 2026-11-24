@@ -551,11 +551,12 @@ async function startRun(payload: RunStartPayload): Promise<void> {
             const blob = base64ToBlob(image.data, image.mimeType);
             attachmentId = uid();
             mime = image.mimeType;
+            const extension = image.mimeType.split('/')[1] ?? 'png';
             await repo.putAttachment({
               id: attachmentId,
               conversationId: payload.conversationId,
               mime: image.mimeType,
-              name: `${tool.name}.png`,
+              name: `${tool.name}.${extension}`,
               blob,
               createdAt: Date.now(),
             });

@@ -3,17 +3,17 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { Readability } from '@mozilla/readability';
 import { loadSettings } from '@/core/storage/settings';
 import { headClip, type ContentMessage, type PageCommand } from '@/core/page-bridge';
+import { rectOf, takeSnapshot } from '@/core/agent/page-snapshot';
 import {
-  runClick,
-  runFill,
-  runHover,
-  runPressKey,
-  runScroll,
-  runSnapshot,
-  runWaitFor,
-} from '@/core/agent/page-tools';
-
-const MAX_TOOL_TEXT_CHARS = 30_000;
+  click,
+  drag,
+  fill,
+  fillForm,
+  hover,
+  pressKey,
+  typeText,
+  waitFor,
+} from '@/core/agent/page-actions';
 
 const MAX_HTML_CHARS = 400_000;
 const MAX_SELECTION_CHARS = 8_000;
@@ -75,32 +75,40 @@ function hostBlocked(blocklist: string[]): boolean {
   });
 }
 
-async function runTool(cmd: string, args: Record<string, unknown>): Promise<string> {
+type ToolArgs = Record<string, unknown>;
+
+async function runPageTool(cmd: string, args: ToolArgs): Promise<string> {
   switch (cmd) {
     case 'take_snapshot':
-      return runSnapshot();
-    case 'get_page_text': {
-      const extracted = extractArticle();
-      const clipped = headClip(extracted.text.trim(), MAX_TOOL_TEXT_CHARS);
-      return `${extracted.title}\n${location.href}\n\n${clipped.text}${
-        clipped.truncated ? '\n\n(text truncated)' : ''
-      }`;
-    }
+      return takeSnapshot(Boolean(args.verbose));
+    case 'rect':
+      return JSON.stringify(rectOf(String(args.uid ?? '')));
     case 'click':
-      return runClick(String(args.ref ?? ''));
-    case 'fill':
-      return runFill(String(args.ref ?? ''), String(args.value ?? ''));
-    case 'press_key':
-      return runPressKey(String(args.key ?? ''));
+      return click(String(args.uid ?? ''), Boolean(args.dblClick));
     case 'hover':
-      return runHover(String(args.ref ?? ''));
-    case 'scroll':
-      return runScroll(String(args.direction ?? 'down'), Number(args.amount) || undefined);
-    case 'wait_for':
-      return runWaitFor(
-        typeof args.text === 'string' ? args.text : undefined,
-        Number(args.ms) || undefined,
+      return hover(String(args.uid ?? ''));
+    case 'fill':
+      return fill(String(args.uid ?? ''), String(args.value ?? ''));
+    case 'fill_form':
+      return fillForm(
+        (Array.isArray(args.elements) ? args.elements : []) as Array<{ uid: string; value: string }>,
       );
+    case 'type_text':
+      return typeText(String(args.text ?? ''), args.submitKey ? String(args.submitKey) : undefined);
+    case 'press_key':
+      return pressKey(String(args.key ?? ''));
+    case 'drag':
+      return drag(String(args.from_uid ?? args.fromUid ?? ''), String(args.to_uid ?? args.toUid ?? ''));
+    case 'wait_for': {
+      const texts = Array.isArray(args.text) ? (args.text as string[]) : [String(args.text ?? '')];
+      return waitFor(texts, Number(args.timeout) || 10_000, Boolean(args.visible));
+    }
+    case 'history': {
+      const direction = String(args.direction ?? '');
+      if (direction === 'back') history.back();
+      else history.forward();
+      return `History ${direction} requested.`;
+    }
     default:
       throw new Error(`Unknown tool ${cmd}`);
   }
@@ -111,10 +119,22 @@ export default defineContentScript({
   runAt: 'document_idle',
   allFrames: false,
   main() {
+    // On-demand injection (see ensurePageReady) must not double-register.
+    const flag = '__jarvisPageToolsInstalled';
+    const holder = window as unknown as Record<string, unknown>;
+    if (holder[flag]) return;
+    holder[flag] = true;
+
     browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-      const payload = message as { type?: string; cmd?: string; args?: Record<string, unknown> } | undefined;
+      const payload = message as
+        | { type?: string; cmd?: string; args?: ToolArgs }
+        | undefined;
+      if (payload?.type === 'jarvis:ping') {
+        sendResponse({ ok: true, text: 'pong' });
+        return;
+      }
       if (payload?.type !== 'jarvis:tool' || !payload.cmd) return;
-      runTool(payload.cmd, payload.args ?? {}).then(
+      runPageTool(payload.cmd, payload.args ?? {}).then(
         (text) => sendResponse({ ok: true, text }),
         (error: unknown) =>
           sendResponse({
