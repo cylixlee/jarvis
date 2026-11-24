@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
-import { X } from 'lucide-solid';
+import { X, ArrowLeft } from 'lucide-solid';
 import { ConfirmButton } from '@/ui/ConfirmButton';
 import { createStore } from 'solid-js/store';
 import type { ProviderConfig } from '@/core/types';
@@ -14,7 +14,7 @@ import {
 import { plain } from '@/core/plain';
 import { uid } from '@/core/storage/db';
 import { Dropdown, type DropdownOption } from '@/ui/Dropdown';
-import { actions, modelsFor, state } from './store';
+import { actions, modelsFor, setLeaveGuard, state } from './store';
 import { probeModels } from './providerProbe';
 import { GeneralTab } from './GeneralTab';
 import { t } from '@/i18n';
@@ -46,6 +46,9 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal('');
   const [manualId, setManualId] = createSignal('');
+  const initialSnapshot = JSON.stringify(plain(props.initial));
+  setLeaveGuard(() => JSON.stringify(plain(config)) === initialSnapshot);
+  onCleanup(() => setLeaveGuard(null));
   let autoFetchTimer: ReturnType<typeof setTimeout> | undefined;
   let lastAutoFetch = '';
 
@@ -313,9 +316,7 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
   );
 }
 
-function ProvidersTab() {
-  const editing = () => state.providers.find((provider) => provider.id === state.editingProviderId);
-
+function ProvidersList() {
   const subtitle = (provider: ProviderConfig) =>
     provider.kind === 'builtin'
       ? knownProviderLabel(provider.providerId)
@@ -323,12 +324,7 @@ function ProvidersTab() {
 
   return (
     <div class="flex flex-col gap-2">
-      <Show when={state.editingProviderId === 'new'}>
-        <ProviderEditor initial={blankConfig()} />
-      </Show>
-      <Show when={editing()}>{(provider) => <ProviderEditor initial={provider()} />}</Show>
-
-      <Show when={state.providers.length === 0 && state.editingProviderId !== 'new'}>
+      <Show when={state.providers.length === 0}>
         <p class="text-[12px] text-[var(--muted)]">{t('providers.empty')}</p>
       </Show>
 
@@ -379,14 +375,45 @@ function ProvidersTab() {
       <button
         type="button"
         class="btn"
-        onClick={() => {
-          if (state.editingProviderId) actions.setEditingProvider(null);
-          else actions.setEditingProvider('new');
-        }}
+        onClick={() => actions.setEditingProvider('new')}
       >
         {t('providers.add')}
       </button>
     </div>
+  );
+}
+
+function ProvidersTab() {
+  const editing = () =>
+    state.providers.find((provider) => provider.id === state.editingProviderId);
+
+  return (
+    <Show
+      when={state.editingProviderId}
+      fallback={<ProvidersList />}
+    >
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon"
+            title={t('common.back')}
+            aria-label={t('common.back')}
+            onClick={() => actions.requestLeave(() => actions.setEditingProvider(null))}
+          >
+            <ArrowLeft size={15} />
+          </button>
+          <span class="truncate text-[13px] font-medium">
+            {state.editingProviderId === 'new' ? t('providers.add') : t('providers.editTitle')}
+          </span>
+        </div>
+        <ProviderEditor
+          initial={
+            state.editingProviderId === 'new' ? blankConfig() : (editing() ?? blankConfig())
+          }
+        />
+      </div>
+    </Show>
   );
 }
 
@@ -427,7 +454,10 @@ export function SettingsView() {
               class={`btn btn-ghost text-[12px] ${
                 state.settingsTab === tab.id ? 'bg-[var(--panel-2)] font-semibold' : ''
               }`}
-              onClick={() => actions.setSettingsTab(tab.id)}
+              onClick={() => {
+                if (state.settingsTab === tab.id) return;
+                actions.requestLeave(() => actions.setSettingsTab(tab.id));
+              }}
             >
               {tab.label}
             </button>

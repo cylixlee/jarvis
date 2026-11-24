@@ -46,7 +46,9 @@ export default function App() {
           title={state.view === 'settings' ? t('common.back') : t('nav.chats')}
           aria-label={state.view === 'settings' ? t('common.back') : t('nav.chats')}
           onClick={() =>
-            state.view === 'settings' ? actions.setView('chat') : actions.toggleDrawer()
+            state.view === 'settings'
+              ? actions.requestLeave(() => actions.setView('chat'))
+              : actions.toggleDrawer()
           }
         >
           {state.view === 'settings' ? <ArrowLeft size={16} /> : <Menu size={16} />}
@@ -57,7 +59,7 @@ export default function App() {
           class="btn btn-ghost btn-icon"
           title={t('nav.newChat')}
           aria-label={t('nav.newChat')}
-          onClick={() => actions.newConversation()}
+          onClick={() => actions.requestLeave(() => actions.newConversation())}
         >
           <Plus size={16} />
         </button>
@@ -66,7 +68,11 @@ export default function App() {
           class={`btn btn-ghost btn-icon ${state.view === 'settings' ? 'text-[var(--accent)]' : ''}`}
           title={t('nav.settings')}
           aria-label={t('nav.settings')}
-          onClick={() => actions.setView(state.view === 'settings' ? 'chat' : 'settings')}
+          onClick={() =>
+            state.view === 'settings'
+              ? actions.requestLeave(() => actions.setView('chat'))
+              : actions.setView('settings')
+          }
         >
           <Settings size={16} />
         </button>
@@ -107,6 +113,22 @@ export default function App() {
       <Show when={state.toast}>
         <div class="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 rounded-full bg-[var(--fg)] px-3 py-1 text-[11px] text-[var(--bg)] opacity-90">
           {state.toast}
+        </div>
+      </Show>
+
+      <Show when={state.leavePrompt}>
+        <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+          <div class="card w-full max-w-xs p-3">
+            <p class="text-[13px] leading-relaxed">{t('providers.unsaved')}</p>
+            <div class="mt-3 flex justify-end gap-1">
+              <button type="button" class="btn" onClick={() => actions.cancelLeave()}>
+                {t('common.cancel')}
+              </button>
+              <button type="button" class="btn btn-danger-solid" onClick={() => actions.discardLeave()}>
+                {t('providers.discard')}
+              </button>
+            </div>
+          </div>
         </div>
       </Show>
 

@@ -90,6 +90,9 @@ export const en = {
 
   'providers.empty': 'No provider yet. Add one to start chatting.',
   'providers.add': 'Add provider',
+  'providers.editTitle': 'Edit provider',
+  'providers.unsaved': 'You have unsaved provider changes. Discard them?',
+  'providers.discard': 'Discard changes',
   'providers.kind': 'Type',
   'providers.kindBuiltinOpenAI': 'OpenAI',
   'providers.kindBuiltinAnthropic': 'Anthropic',

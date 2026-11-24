@@ -92,6 +92,9 @@ export const zhCN: Record<MsgKey, string> = {
 
   'providers.empty': '还没有服务商。添加一个即可开始对话。',
   'providers.add': '添加服务商',
+  'providers.editTitle': '编辑服务商',
+  'providers.unsaved': '服务商设置尚未保存，确定放弃修改？',
+  'providers.discard': '放弃修改',
   'providers.kind': '类型',
   'providers.kindBuiltinOpenAI': 'OpenAI',
   'providers.kindBuiltinAnthropic': 'Anthropic',

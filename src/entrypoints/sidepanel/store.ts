@@ -52,6 +52,7 @@ interface State {
   pageSuspended: boolean;
   selection: string;
   images: PendingImage[];
+  leavePrompt: boolean;
 }
 
 export const [state, setState] = createStore<State>({
@@ -79,7 +80,16 @@ export const [state, setState] = createStore<State>({
   pageSuspended: false,
   selection: '',
   images: [],
+  leavePrompt: false,
 });
+
+/** Registered by the provider editor: returns true when leaving is safe. */
+let leaveGuard: (() => boolean) | null = null;
+let pendingLeave: (() => void) | null = null;
+
+export function setLeaveGuard(guard: (() => boolean) | null): void {
+  leaveGuard = guard;
+}
 
 // Settings are async-loaded; a synchronous placeholder keeps the store typed.
 function awaitPlaceholderSettings(): Settings {
@@ -352,6 +362,29 @@ export const actions = {
 
   setEditingProvider(id: string | null): void {
     setState('editingProviderId', id);
+  },
+
+  /** Run a navigation action, unless the form has unsaved changes. */
+  requestLeave(action: () => void): void {
+    if (leaveGuard && !leaveGuard()) {
+      pendingLeave = action;
+      setState('leavePrompt', true);
+      return;
+    }
+    action();
+  },
+
+  discardLeave(): void {
+    const action = pendingLeave;
+    pendingLeave = null;
+    leaveGuard = null;
+    setState({ leavePrompt: false, editingProviderId: null });
+    action?.();
+  },
+
+  cancelLeave(): void {
+    pendingLeave = null;
+    setState('leavePrompt', false);
   },
 
   toggleDrawer(open?: boolean): void {
