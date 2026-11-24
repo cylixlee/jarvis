@@ -3,7 +3,7 @@ import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
 import { X } from 'lucide-solid';
 import { ConfirmButton } from '@/ui/ConfirmButton';
 import { createStore } from 'solid-js/store';
-import type { ProviderConfig, Settings } from '@/core/types';
+import type { ProviderConfig } from '@/core/types';
 import type { ModelInfo } from '@/core/llm/protocol';
 import {
   KNOWN_PROVIDERS,
@@ -12,11 +12,11 @@ import {
   providerTypeValue,
 } from '@/core/providers';
 import { plain } from '@/core/plain';
-import { selectionActionLabel } from '@/core/selection';
 import { uid } from '@/core/storage/db';
 import { Dropdown, type DropdownOption } from '@/ui/Dropdown';
 import { actions, modelsFor, state } from './store';
 import { probeModels } from './providerProbe';
+import { GeneralTab } from './GeneralTab';
 import { t } from '@/i18n';
 
 function blankConfig(): ProviderConfig {
@@ -333,32 +333,30 @@ function ProvidersTab() {
       </Show>
 
       <For each={state.providers}>
-        {(provider) => (
-          <div class="card flex items-center gap-2 p-2">
+        {(provider) => {
+          const isDefault = () => state.settings.defaultProviderConfigId === provider.id;
+          return (
+          <div
+            class={`card flex items-center gap-2 p-2 ${
+              isDefault() ? 'border-[var(--accent)]' : ''
+            }`}
+          >
             <div class="min-w-0 flex-1">
-              <div class="truncate text-[13px] font-medium">
-                {provider.label || knownProviderLabel(provider.providerId)}
+              <div class="flex items-center gap-1">
+                <span class="truncate text-[13px] font-medium">
+                  {provider.label || knownProviderLabel(provider.providerId)}
+                </span>
+                <Show when={isDefault()}>
+                  <span class="shrink-0 rounded-full border border-[var(--accent)] px-1.5 text-[10px] text-[var(--accent)]">
+                    {t('providers.default')}
+                  </span>
+                </Show>
               </div>
               <div class="text-[11px] text-[var(--muted)]">
                 {subtitle(provider)} · {provider.models.length} {t('providers.models').toLowerCase()}
                 {provider.enabled ? '' : ' · off'}
               </div>
             </div>
-            <button
-              type="button"
-              class="btn btn-ghost text-[11px]"
-              onClick={() => {
-                const first = modelsFor(provider.id)[0]?.id ?? provider.models[0]?.id ?? '';
-                void actions.saveSettings({
-                  ...state.settings,
-                  defaultProviderConfigId: provider.id,
-                  defaultModelId: first,
-                });
-                actions.selectModel(provider.id, first);
-              }}
-            >
-              {t('providers.default')}
-            </button>
             <button
               type="button"
               class="btn btn-ghost text-[11px]"
@@ -374,7 +372,8 @@ function ProvidersTab() {
               {t('common.delete')}
             </ConfirmButton>
           </div>
-        )}
+          );
+        }}
       </For>
 
       <button
@@ -386,206 +385,6 @@ function ProvidersTab() {
         }}
       >
         {t('providers.add')}
-      </button>
-    </div>
-  );
-}
-
-function GeneralTab() {
-  const [draft, setDraft] = createStore<Settings>(plain(state.settings));
-  const [blocklist, setBlocklist] = createSignal(state.settings.pageContext.blocklist.join('\n'));
-
-  const save = () => {
-    void actions.saveSettings({
-      ...draft,
-      pageContext: {
-        ...draft.pageContext,
-        blocklist: blocklist()
-          .split('\n')
-          .map((line) => line.trim())
-          .filter(Boolean),
-      },
-    });
-  };
-
-  const localeOptions = (): DropdownOption[] => [
-    { value: 'auto', label: t('general.languageAuto') },
-    { value: 'en', label: 'English' },
-    { value: 'zh-CN', label: '简体中文' },
-  ];
-
-  const themeOptions = (): DropdownOption[] => [
-    { value: 'auto', label: t('general.themeAuto') },
-    { value: 'light', label: t('general.themeLight') },
-    { value: 'dark', label: t('general.themeDark') },
-  ];
-
-  const sendKeyOptions = (): DropdownOption[] => [
-    { value: 'enter', label: t('general.sendKeyEnter') },
-    { value: 'mod+enter', label: t('general.sendKeyMod') },
-  ];
-
-  const thinkingOptions = (): DropdownOption[] =>
-    ['off', 'low', 'medium', 'high'].map((value) => ({ value, label: value }));
-
-  return (
-    <div class="flex flex-col gap-3">
-      <div>
-        <label class="label">{t('general.language')}</label>
-        <Dropdown
-          value={draft.locale}
-          options={localeOptions()}
-          onChange={(value) => setDraft('locale', value as Settings['locale'])}
-        />
-      </div>
-
-      <div>
-        <label class="label">{t('general.theme')}</label>
-        <Dropdown
-          value={draft.theme}
-          options={themeOptions()}
-          onChange={(value) => setDraft('theme', value as Settings['theme'])}
-        />
-      </div>
-
-      <div>
-        <label class="label">{t('general.sendKey')}</label>
-        <Dropdown
-          value={draft.sendKey}
-          options={sendKeyOptions()}
-          onChange={(value) => setDraft('sendKey', value as Settings['sendKey'])}
-        />
-      </div>
-
-      <div>
-        <label class="label">{t('general.thinking')}</label>
-        <Dropdown
-          value={draft.thinkingDefault}
-          options={thinkingOptions()}
-          onChange={(value) => setDraft('thinkingDefault', value as Settings['thinkingDefault'])}
-        />
-      </div>
-
-      <div>
-        <label class="label">{t('general.systemPrompt')}</label>
-        <textarea
-          class="input min-h-[96px] resize-y"
-          value={draft.defaultSystemPrompt}
-          onInput={(event) => setDraft('defaultSystemPrompt', event.currentTarget.value)}
-        />
-      </div>
-
-      <div class="card p-2">
-        <div class="mb-1 text-[12px] font-medium">{t('general.context')}</div>
-        <label class="flex items-center gap-2 text-[12px]">
-          <input
-            type="checkbox"
-            checked={draft.pageContext.enabled}
-            onChange={(event) => setDraft('pageContext', 'enabled', event.currentTarget.checked)}
-          />
-          {t('general.contextEnabled')}
-        </label>
-        <label class="mt-1 flex items-center gap-2 text-[12px]">
-          <input
-            type="checkbox"
-            checked={draft.pageContext.autoAttach}
-            onChange={(event) => setDraft('pageContext', 'autoAttach', event.currentTarget.checked)}
-          />
-          {t('general.autoAttach')}
-        </label>
-        <div class="mt-2">
-          <label class="label">{t('general.maxChars')}</label>
-          <input
-            class="input"
-            type="number"
-            min="1000"
-            step="1000"
-            value={draft.pageContext.maxChars}
-            onInput={(event) =>
-              setDraft('pageContext', 'maxChars', Number(event.currentTarget.value) || 30000)
-            }
-          />
-        </div>
-        <div class="mt-2">
-          <label class="label">{t('general.blocklist')}</label>
-          <textarea
-            class="input min-h-[64px] resize-y"
-            value={blocklist()}
-            placeholder={t('general.blocklistHint')}
-            onInput={(event) => setBlocklist(event.currentTarget.value)}
-          />
-        </div>
-      </div>
-
-      <div class="card p-2">
-        <div class="mb-1 text-[12px] font-medium">{t('general.selectionActions')}</div>
-        <div class="mt-2 flex flex-col gap-2">
-          <For each={draft.selectionActions}>
-            {(action, index) => (
-              <div class="flex flex-col gap-1">
-                <div class="flex gap-1">
-                  <input
-                    class="input"
-                    value={selectionActionLabel(action)}
-                    onInput={(event) => {
-                      setDraft('selectionActions', index(), 'label', event.currentTarget.value);
-                      setDraft('selectionActions', index(), 'id', undefined);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-danger"
-                    onClick={() =>
-                      setDraft(
-                        'selectionActions',
-                        draft.selectionActions.filter((_, position) => position !== index()),
-                      )
-                    }
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-                <textarea
-                  class="input min-h-[56px] resize-y font-mono text-[11px]"
-                  value={action.promptTemplate}
-                  onInput={(event) =>
-                    setDraft(
-                      'selectionActions',
-                      index(),
-                      'promptTemplate',
-                      event.currentTarget.value,
-                    )
-                  }
-                />
-              </div>
-            )}
-          </For>
-          <button
-            type="button"
-            class="btn"
-            onClick={() =>
-              setDraft('selectionActions', [
-                ...draft.selectionActions,
-                { label: 'Action', promptTemplate: '{{selection}}' },
-              ])
-            }
-          >
-            {t('common.add')}
-          </button>
-        </div>
-      </div>
-
-      <label class="flex items-center gap-2 text-[12px]">
-        <input
-          type="checkbox"
-          checked={draft.showUsage}
-          onChange={(event) => setDraft('showUsage', event.currentTarget.checked)}
-        />
-        {t('general.showUsage')}
-      </label>
-
-      <button type="button" class="btn btn-primary self-end" onClick={save}>
-        {t('common.save')}
       </button>
     </div>
   );

@@ -1,5 +1,5 @@
 import { Show, Suspense, lazy, onMount } from 'solid-js';
-import { Menu, Plus, Settings, X } from 'lucide-solid';
+import { ArrowLeft, Menu, Plus, Settings, X } from 'lucide-solid';
 import { t } from '@/i18n';
 import { Drawer } from './Drawer';
 import { MessageList } from './MessageList';
@@ -43,11 +43,13 @@ export default function App() {
         <button
           type="button"
           class="btn btn-ghost btn-icon"
-          title={t('nav.chats')}
-          aria-label={t('nav.chats')}
-          onClick={() => actions.toggleDrawer()}
+          title={state.view === 'settings' ? t('common.back') : t('nav.chats')}
+          aria-label={state.view === 'settings' ? t('common.back') : t('nav.chats')}
+          onClick={() =>
+            state.view === 'settings' ? actions.setView('chat') : actions.toggleDrawer()
+          }
         >
-          <Menu size={16} />
+          {state.view === 'settings' ? <ArrowLeft size={16} /> : <Menu size={16} />}
         </button>
         <div class="min-w-0 flex-1 truncate text-[13px] font-medium">{title()}</div>
         <button

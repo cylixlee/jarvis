@@ -667,11 +667,13 @@ export const actions = {
     else next.push(provider);
     await actions.saveProviders(next);
     setState('editingProviderId', null);
+    actions.setToast(t('common.saved'));
   },
 
   async removeProvider(id: string): Promise<void> {
     await actions.saveProviders(state.providers.filter((provider) => provider.id !== id));
     if (state.editingProviderId === id) setState('editingProviderId', null);
+    actions.setToast(t('common.deleted'));
   },
 
   detachPage(): void {
