@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@import 'highlight.js/styles/github-dark.css';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
@@ -14,6 +13,17 @@
   --accent-fg: #ffffff;
   --danger: #dc2626;
   --user-bubble: #eff6ff;
+  --code-bg: #f6f8fa;
+  --code-fg: #1f2328;
+  --code-keyword: #cf222e;
+  --code-string: #0a3069;
+  --code-comment: #6e7781;
+  --code-number: #0550ae;
+  --code-function: #8250df;
+  --code-type: #953800;
+  --code-attr: #0550ae;
+  --code-tag: #116329;
+  --code-meta: #6e7781;
   color-scheme: light;
 }
 
@@ -29,6 +39,17 @@
     --accent-fg: #ffffff;
     --danger: #f87171;
     --user-bubble: #1e293b;
+    --code-bg: #161b22;
+    --code-fg: #e6edf3;
+    --code-keyword: #ff7b72;
+    --code-string: #a5d6ff;
+    --code-comment: #8b949e;
+    --code-number: #79c0ff;
+    --code-function: #d2a8ff;
+    --code-type: #ffa657;
+    --code-attr: #79c0ff;
+    --code-tag: #7ee787;
+    --code-meta: #8b949e;
     color-scheme: dark;
   }
 }
@@ -44,6 +65,17 @@
   --accent-fg: #ffffff;
   --danger: #f87171;
   --user-bubble: #1e293b;
+  --code-bg: #161b22;
+  --code-fg: #e6edf3;
+  --code-keyword: #ff7b72;
+  --code-string: #a5d6ff;
+  --code-comment: #8b949e;
+  --code-number: #79c0ff;
+  --code-function: #d2a8ff;
+  --code-type: #ffa657;
+  --code-attr: #79c0ff;
+  --code-tag: #7ee787;
+  --code-meta: #8b949e;
   color-scheme: dark;
 }
 
@@ -268,7 +300,8 @@ body {
   margin: 0;
   padding: 0.75rem;
   border-radius: 0;
-  background: #0d1117;
+  background: var(--code-bg);
+  color: var(--code-fg);
   overflow-x: auto;
 }
 .markstream-solid .jarvis-code pre.jarvis-code-pre code,
@@ -296,4 +329,102 @@ body {
 .markstream-solid .markstream-nested-custom:empty {
   display: none;
   margin: 0;
+}
+
+/* Footnotes: make both directions visibly clickable. */
+.markstream-solid .footnote-link {
+  color: var(--accent);
+  text-decoration: none;
+  padding: 0 0.15em;
+}
+.markstream-solid .footnote-anchor {
+  color: var(--accent);
+  margin-left: 0.35em;
+  text-decoration: none;
+}
+.markstream-solid .footnote-node {
+  margin: 0.6rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
+/* Chrome-style syntax palette driven by theme tokens (no always-dark block). */
+.jarvis-code .hljs {
+  color: var(--code-fg);
+  background: transparent;
+}
+.jarvis-code .hljs-comment,
+.jarvis-code .hljs-quote {
+  color: var(--code-comment);
+  font-style: italic;
+}
+.jarvis-code .hljs-keyword,
+.jarvis-code .hljs-selector-tag,
+.jarvis-code .hljs-literal,
+.jarvis-code .hljs-doctag,
+.jarvis-code .hljs-name {
+  color: var(--code-keyword);
+}
+.jarvis-code .hljs-string,
+.jarvis-code .hljs-regexp,
+.jarvis-code .hljs-addition,
+.jarvis-code .hljs-meta .hljs-string {
+  color: var(--code-string);
+}
+.jarvis-code .hljs-number,
+.jarvis-code .hljs-symbol,
+.jarvis-code .hljs-variable,
+.jarvis-code .hljs-template-variable,
+.jarvis-code .hljs-attr,
+.jarvis-code .hljs-attribute {
+  color: var(--code-number);
+}
+.jarvis-code .hljs-title,
+.jarvis-code .hljs-title.function_,
+.jarvis-code .hljs-section {
+  color: var(--code-function);
+}
+.jarvis-code .hljs-type,
+.jarvis-code .hljs-built_in,
+.jarvis-code .hljs-title.class_ {
+  color: var(--code-type);
+}
+.jarvis-code .hljs-tag {
+  color: var(--code-tag);
+}
+.jarvis-code .hljs-meta,
+.jarvis-code .hljs-params {
+  color: var(--code-meta);
+}
+.jarvis-code .hljs-deletion {
+  color: var(--danger);
+}
+.jarvis-code .hljs-emphasis {
+  font-style: italic;
+}
+.jarvis-code .hljs-strong {
+  font-weight: 600;
+}
+
+/* Only conversation content is selectable; controls must not leak text. */
+html,
+body,
+#root {
+  user-select: none;
+}
+input,
+textarea,
+.selectable,
+.markdown-body {
+  user-select: text;
+}
+button,
+.btn,
+.chip,
+.label,
+.dropdown-trigger,
+.model-trigger {
+  user-select: none;
 }

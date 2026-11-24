@@ -64,8 +64,39 @@ function CodeBlock(props: NodeComponentProps) {
 }
 
 export function Markdown(props: { content: string; final: boolean }) {
+  let root: HTMLDivElement | undefined;
+
+  // Anchor navigation (footnote references) has to scroll our inner container,
+  // not the extension document, and must win against the message-list autoscroll.
+  const onAnchorClick = (event: MouseEvent) => {
+    const target = event.target as HTMLElement | null;
+    const anchor = target?.closest<HTMLAnchorElement>('a[href^="#"]');
+    if (!anchor) return;
+    const href = anchor.getAttribute('href');
+    if (!href || href === '#') return;
+    const id = decodeURIComponent(href.slice(1));
+
+    let destination = root?.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`) ?? null;
+    if (!destination) destination = document.getElementById(id);
+
+    if (!destination && anchor.classList.contains('footnote-link')) {
+      // Fallback: match by reference number when the renderer mints different ids.
+      const index = Number(anchor.textContent?.replace(/\D/g, '')) - 1;
+      const notes = root?.querySelectorAll<HTMLElement>('.footnote-node') ?? [];
+      destination = notes[index] ?? null;
+    }
+
+    if (!destination) return;
+    event.preventDefault();
+    destination.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   return (
-    <div class="markstream-solid markdown-body text-[13.5px]">
+    <div
+      ref={root}
+      class="markstream-solid markdown-body text-[13.5px]"
+      onClick={onAnchorClick}
+    >
       <MarkdownRender
         mode="chat"
         content={props.content}

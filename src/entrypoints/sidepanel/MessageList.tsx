@@ -134,7 +134,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
             </For>
             <Show
               when={editing()}
-              fallback={<div class="whitespace-pre-wrap break-words">{text()}</div>}
+              fallback={<div class="selectable whitespace-pre-wrap break-words">{text()}</div>}
             >
               <textarea
                 class="input min-h-[80px] resize-y"
@@ -160,7 +160,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
                 thinking
               </button>
               <Show when={showThinking()}>
-                <div class="whitespace-pre-wrap px-2 pb-2 text-[12px] text-[var(--muted)]">
+                <div class="selectable whitespace-pre-wrap px-2 pb-2 text-[12px] text-[var(--muted)]">
                   {thinking()}
                 </div>
               </Show>
@@ -183,7 +183,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
       </div>
 
       <Show when={props.message.status === 'error' && props.message.error}>
-        <div class="mt-1 w-full rounded-lg border border-[var(--danger)] px-2 py-1 text-[12px] text-[var(--danger)]">
+        <div class="mt-1 w-full rounded-lg border border-[var(--danger)] px-2 py-1 text-[12px] text-[var(--danger)] selectable">
           {props.message.error?.message}
         </div>
       </Show>
@@ -290,6 +290,17 @@ export function MessageList() {
     );
   };
 
+  // Any direct interaction (footnote click, text selection, wheel) ends the
+  // forced settle so the user's own scrolling wins immediately.
+  const cancelSettle = () => {
+    settleTimers.forEach(clearTimeout);
+    settleTimers = [];
+    settleUntil = 0;
+    if (scroller) {
+      pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    }
+  };
+
   onMount(() => {
     const observer = new ResizeObserver(() => {
       if (pinned) scrollToBottom();
@@ -334,6 +345,9 @@ export function MessageList() {
     <div
       ref={scroller}
       class="flex-1 overflow-y-auto px-3 py-4"
+      onPointerDown={cancelSettle}
+      onWheel={cancelSettle}
+      onTouchStart={cancelSettle}
       onScroll={() => {
         if (!scroller) return;
         // Ignore the scroll events caused by the final DOM swap itself.

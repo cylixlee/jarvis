@@ -1,5 +1,5 @@
 import { For, Show, createEffect } from 'solid-js';
-import { Camera, FileText, ImagePlus, Sparkles, X } from 'lucide-solid';
+import { Camera, FileText, ImagePlus, X } from 'lucide-solid';
 import { selectionActionLabel } from '@/core/selection';
 import { actions, enabledProviders, state } from './store';
 import { ModelPicker } from './ModelPicker';
@@ -90,18 +90,19 @@ export function Composer() {
         </div>
 
         <Show when={state.selection.trim().length > 0}>
-          <div class="flex items-center gap-1">
-            <span class="chip">{t('chat.selection', { chars: formatNumber(state.selection.length) })}</span>
+          <div class="flex justify-center">
+            <span class="chip">
+              {t('chat.selection', { chars: formatNumber(state.selection.length) })}
+            </span>
           </div>
-          <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+          <div class="flex flex-wrap items-center justify-center gap-1">
             <For each={state.settings.selectionActions}>
               {(action) => (
                 <button
                   type="button"
-                  class="btn btn-ghost shrink-0 whitespace-nowrap px-2 py-0.5 text-[11px]"
+                  class="rounded-full border border-[var(--border)] bg-transparent px-2.5 py-0.5 text-[11px] text-[var(--muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                   onClick={() => applySelectionAction(action.promptTemplate)}
                 >
-                  <Sparkles size={11} />
                   {selectionActionLabel(action)}
                 </button>
               )}
