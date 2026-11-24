@@ -23,7 +23,7 @@ import {
 import type { ChatMessage, ImagePart, PagePart } from '@/core/types';
 import { getAttachment } from '@/core/storage/repos';
 import { formatNumber, t } from '@/i18n';
-import { actions, pathMessages, siblingsOf, state } from './store';
+import { actions, effectiveThinking, pathMessages, siblingsOf, state } from './store';
 
 // Markdown + highlighting + KaTeX CSS are the heaviest part of the UI; keep
 // them out of the panel's first paint.
@@ -115,6 +115,10 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
       .join('');
   // Reasoning is "active" only while it is the last thing being produced.
   const thinkingActive = () => props.streaming && Boolean(thinking()) && !text();
+  const thinkingEnabled = () => effectiveThinking() !== 'off';
+  // With reasoning on, show the thinking shell from the first frame so the wait
+  // happens inside it instead of flashing a separate placeholder.
+  const showThinkingShell = () => Boolean(thinking()) || (props.streaming && !text() && thinkingEnabled());
 
   const startEdit = () => {
     setDraft(text());
@@ -155,7 +159,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
         </Show>
 
         <Show when={!isUser()}>
-          <Show when={thinking()}>
+          <Show when={showThinkingShell()}>
             <div
               class="mb-1 cursor-pointer select-none rounded-lg border border-[var(--border)] bg-[var(--panel)]"
               role="button"
@@ -170,7 +174,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
             >
               <div class="flex items-center gap-1 px-2 py-1 text-[12px] text-[var(--muted)]">
                 <Show
-                  when={thinkingActive()}
+                  when={thinkingActive() || !thinking()}
                   fallback={
                     <ChevronRight
                       size={12}
@@ -182,7 +186,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
                 </Show>
                 thinking
               </div>
-              <Show when={showThinking()}>
+              <Show when={showThinking() && thinking()}>
                 <div class="whitespace-pre-wrap px-2 pb-2 text-[12px] text-[var(--muted)]">
                   {thinking()}
                 </div>
@@ -195,6 +199,11 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
             >
               <Markdown content={text()} final={!props.streaming} />
             </Suspense>
+          </Show>
+          <Show when={props.streaming && !text() && !showThinkingShell()}>
+            <div class="flex items-center py-1.5 text-[var(--muted)]">
+              <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            </div>
           </Show>
         </Show>
       </div>
