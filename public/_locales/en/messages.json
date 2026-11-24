@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Jarvis"
+  },
+  "extDescription": {
+    "message": "Bring-Your-Own-Key AI sidebar that fully belongs to you"
+  },
+  "actionTitle": {
+    "message": "Open Jarvis"
+  },
+  "cmdOpen": {
+    "message": "Open Jarvis sidebar"
+  }
+}

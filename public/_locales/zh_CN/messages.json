@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Jarvis"
+  },
+  "extDescription": {
+    "message": "完全属于你的 BYOK AI 侧边栏"
+  },
+  "actionTitle": {
+    "message": "打开 Jarvis"
+  },
+  "cmdOpen": {
+    "message": "打开 Jarvis 侧边栏"
+  }
+}
