@@ -4,6 +4,7 @@ import { t } from '@/i18n';
 import { Drawer } from './Drawer';
 import { MessageList } from './MessageList';
 import { Composer } from './Composer';
+import { createPresence } from '@/ui/usePresence';
 import { actions, activeConversation, state } from './store';
 
 const SettingsView = lazy(() =>
@@ -30,6 +31,8 @@ export default function App() {
   onMount(() => {
     void actions.init();
   });
+
+  const leavePresence = createPresence(() => state.leavePrompt, 150);
 
   const title = () => {
     if (state.view === 'settings') return t('settings.title');
@@ -111,14 +114,22 @@ export default function App() {
       </Show>
 
       <Show when={state.toast}>
-        <div class="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 rounded-full bg-[var(--fg)] px-3 py-1 text-[11px] text-[var(--bg)] opacity-90">
+        <div class="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 ui-fade-in rounded-full bg-[var(--fg)] px-3 py-1 text-[11px] text-[var(--bg)] opacity-90">
           {state.toast}
         </div>
       </Show>
 
-      <Show when={state.leavePrompt}>
-        <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-          <div class="card w-full max-w-xs p-3">
+      <Show when={leavePresence.mounted()}>
+        <div
+          class={`fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 ${
+            leavePresence.closing() ? 'ui-fade-out' : 'ui-fade-in'
+          }`}
+        >
+          <div
+            class={`card w-full max-w-xs p-3 ${
+              leavePresence.closing() ? 'ui-pop-out' : 'ui-pop-in'
+            }`}
+          >
             <p class="text-[13px] leading-relaxed">{t('providers.unsaved')}</p>
             <div class="mt-3 flex justify-end gap-1">
               <button type="button" class="btn" onClick={() => actions.cancelLeave()}>

@@ -88,7 +88,7 @@ export function ModelPicker() {
       </button>
 
       <Show when={open()}>
-        <div class="dropdown-panel is-static bottom-full mb-1 left-0 w-[290px]" role="listbox">
+        <div class="dropdown-panel is-static bottom-full left-0 mb-1 w-[290px] ui-pop-in" role="listbox">
           <div class="sticky top-0 mb-1 bg-[var(--panel)] pb-1">
             <div class="flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1">
               <Search size={13} class="shrink-0 text-[var(--muted)]" />

@@ -1,12 +1,14 @@
 import { For, Show, createSignal } from 'solid-js';
 import { Plus, Trash2, X } from 'lucide-solid';
 import { ConfirmButton } from '@/ui/ConfirmButton';
+import { createPresence } from '@/ui/usePresence';
 import { actions, state } from './store';
 import { relativeTime, t } from '@/i18n';
 
 export function Drawer() {
   const [renaming, setRenaming] = createSignal<string | null>(null);
   const [draft, setDraft] = createSignal('');
+  const presence = createPresence(() => state.drawer, 180);
 
   const startRename = (id: string, title: string) => {
     setRenaming(id);
@@ -20,10 +22,17 @@ export function Drawer() {
   };
 
   return (
-    <Show when={state.drawer}>
-      <div class="absolute inset-0 z-20 flex">
-        <div class="absolute inset-0 bg-black/30" onClick={() => actions.toggleDrawer(false)} />
-        <aside class="relative z-10 flex h-full w-[78%] max-w-[280px] flex-col border-r border-[var(--border)] bg-[var(--panel)]">
+    <Show when={presence.mounted()}>
+      <div class={`absolute inset-0 z-20 flex ${presence.closing() ? 'pointer-events-none' : ''}`}>
+        <div
+          class={`absolute inset-0 bg-black/30 ${presence.closing() ? 'ui-fade-out' : 'ui-fade-in'}`}
+          onClick={() => actions.toggleDrawer(false)}
+        />
+        <aside
+          class={`relative z-10 flex h-full w-[78%] max-w-[280px] flex-col border-r border-[var(--border)] bg-[var(--panel)] ${
+            presence.closing() ? 'ui-slide-out-left' : 'ui-slide-in-left'
+          }`}
+        >
           <div class="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
             <span class="text-[13px] font-semibold">{t('nav.chats')}</span>
             <button type="button" class="btn btn-ghost btn-icon" onClick={() => actions.toggleDrawer(false)}>

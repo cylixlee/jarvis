@@ -63,7 +63,7 @@ export function Dropdown(props: DropdownProps) {
         <div
           class={`dropdown-panel ${props.upward ? 'bottom-full mb-1' : 'top-full mt-1'} ${
             props.align === 'right' ? 'right-0' : 'left-0'
-          }`}
+          } ui-pop-in`}
           role="listbox"
         >
           <For each={props.options}>
