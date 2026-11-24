@@ -54,6 +54,8 @@ export const en = {
   'chat.toolArgs': 'Arguments',
   'chat.workedFor': 'Worked for {duration}',
   'chat.worked': 'Worked',
+  'chat.working': 'Working…',
+  'chat.answering': 'Answering…',
   'chat.pageAttached': 'Page attached',
   'chat.pageUnsupported': 'This page cannot be attached',
   'chat.removePage': 'Remove page',

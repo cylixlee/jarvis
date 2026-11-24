@@ -13,7 +13,6 @@ import {
 } from 'solid-js';
 import {
   AlertCircle,
-  Brain,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -28,7 +27,7 @@ import type { ChatMessage, ImagePart, PagePart, ToolPart } from '@/core/types';
 import { toolLabel, toolSummary } from '@/core/agent/meta';
 import { getAttachment } from '@/core/storage/repos';
 import { formatNumber, t } from '@/i18n';
-import { actions, effectiveThinking, pathMessages, siblingsOf, state } from './store';
+import { actions, pathMessages, siblingsOf, state } from './store';
 
 // Markdown + highlighting + KaTeX CSS are the heaviest part of the UI; keep
 // them out of the panel's first paint.
@@ -110,7 +109,7 @@ function TraceRow(props: {
               </Show>
             }
           >
-            <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[var(--accent)] border-t-transparent" />
           </Show>
         </span>
         <span class="shrink-0">{props.label}</span>
@@ -218,7 +217,6 @@ function SiblingSwitch(props: { message: ChatMessage }) {
 function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
   const [editing, setEditing] = createSignal(false);
   const [draft, setDraft] = createSignal('');
-  const [showThinking, setShowThinking] = createSignal(false);
   const [showTrace, setShowTrace] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
 
@@ -230,7 +228,6 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
       .map((part) => (part.type === 'thinking' ? part.text : ''))
       .join('');
   // Reasoning is "active" only while it is the last thing being produced.
-  const thinkingActive = () => props.streaming && Boolean(thinking()) && !text();
   const tools = () =>
     props.message.parts.filter((part): part is ToolPart => part.type === 'tool');
   const traceFailed = () => tools().some((part) => part.status === 'error');
@@ -245,12 +242,19 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
       ? t('chat.worked')
       : t('chat.workedFor', { duration: formatDuration(duration) });
   };
+  const runningTool = () =>
+    [...tools()].reverse().find((part) => part.status === 'running');
+  const lastPartType = () => props.message.parts[props.message.parts.length - 1]?.type;
+  const activity = (): { label: string; detail: string } => {
+    const running = runningTool();
+    if (running) return { label: toolLabel(running.name), detail: toolSummary(running.args) };
+    if (!props.streaming) return { label: traceLabel(), detail: '' };
+    if (lastPartType() === 'text') return { label: t('chat.answering'), detail: '' };
+    if (lastPartType() === 'thinking') return { label: t('thinking.label'), detail: '' };
+    return { label: t('chat.working'), detail: '' };
+  };
   const finishedTrace = () =>
-    !props.streaming && (Boolean(thinking()) || tools().length > 0);
-  const thinkingEnabled = () => effectiveThinking() !== 'off';
-  // With reasoning on, show the thinking shell from the first frame so the wait
-  // happens inside it instead of flashing a separate placeholder.
-  const showThinkingShell = () => Boolean(thinking()) || (props.streaming && !text() && thinkingEnabled());
+    Boolean(thinking()) || tools().length > 0;
 
   const startEdit = () => {
     setDraft(text());
@@ -291,36 +295,13 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
         </Show>
 
         <Show when={!isUser()}>
-          <Show
-            when={finishedTrace()}
-            fallback={
-              <>
-                <Show when={showThinkingShell()}>
-                  <div class="mb-0.5">
-                    <TraceRow
-                      open={showThinking()}
-                      state={props.streaming && (!thinking() || thinkingActive()) ? 'running' : 'done'}
-                      label={t('thinking.label')}
-                      icon={<Brain size={12} />}
-                      onToggle={() => setShowThinking((value) => !value)}
-                    >
-                      <div class="selectable whitespace-pre-wrap leading-relaxed">{thinking()}</div>
-                    </TraceRow>
-                  </div>
-                </Show>
-                <Show when={tools().length > 0}>
-                  <div class="mb-0.5 flex flex-col">
-                    <For each={tools()}>{(part) => <ToolRow part={part} />}</For>
-                  </div>
-                </Show>
-              </>
-            }
-          >
+          <Show when={finishedTrace()}>
             <div class="mb-0.5">
               <TraceRow
                 open={showTrace()}
-                state={traceFailed() ? 'error' : 'done'}
-                label={traceLabel()}
+                state={props.streaming ? 'running' : traceFailed() ? 'error' : 'done'}
+                label={activity().label}
+                detail={activity().detail}
                 icon={<Sparkles size={12} class="text-[var(--accent)]" />}
                 onToggle={() => setShowTrace((value) => !value)}
               >
@@ -340,7 +321,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
               <Markdown content={text()} final={!props.streaming} />
             </Suspense>
           </Show>
-          <Show when={props.streaming && !text() && !showThinkingShell() && tools().length === 0}>
+          <Show when={props.streaming && !text() && !finishedTrace()}>
             <div class="flex items-center py-1.5 text-[var(--muted)]">
               <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
             </div>

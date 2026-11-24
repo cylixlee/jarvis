@@ -56,6 +56,8 @@ export const zhCN: Record<MsgKey, string> = {
   'chat.toolArgs': '参数',
   'chat.workedFor': '用时 {duration}',
   'chat.worked': '已完成',
+  'chat.working': '处理中…',
+  'chat.answering': '回答中…',
   'chat.pageAttached': '已附加页面',
   'chat.pageUnsupported': '此页面无法附加',
   'chat.removePage': '移除页面',
