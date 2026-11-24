@@ -57,34 +57,32 @@ export function Composer() {
 
         <div class="flex flex-wrap items-center gap-1">
           <Show when={state.settings.browserControl}>
-            <span class="chip text-[var(--accent)]">
-              <MousePointer2 size={12} />
+            <button
+              type="button"
+              class="action-pill is-active"
+              title={t('chat.browserControlOff')}
+              onClick={() => void actions.toggleBrowserControl()}
+            >
+              <MousePointer2 size={11} />
               <span>{t('chat.browserControl')}</span>
-              <button
-                type="button"
-                class="btn btn-ghost btn-icon p-0 text-[11px]"
-                title={t('chat.browserControlOff')}
-                onClick={() => void actions.toggleBrowserControl()}
-              >
-                <X size={12} />
-              </button>
-            </span>
+              <X size={11} />
+            </button>
           </Show>
 
           <Show when={state.page}>
             <span class="chip">
-              <FileText size={12} />
+              <FileText size={11} />
               <span title={state.page?.url}>{state.page?.title}</span>
               <span class="opacity-70">
                 {t('chat.pageChars', { chars: formatNumber(state.page?.chars ?? 0) })}
               </span>
               <button
                 type="button"
-                class="btn btn-ghost btn-icon p-0 text-[11px]"
+                class="flex items-center p-0 text-[var(--muted)] hover:text-[var(--fg)]"
                 title={t('chat.removePage')}
                 onClick={() => actions.detachPage()}
               >
-                <X size={12} />
+                <X size={11} />
               </button>
             </span>
           </Show>
