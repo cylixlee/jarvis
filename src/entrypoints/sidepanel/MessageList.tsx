@@ -1,4 +1,23 @@
-import { For, Show, createEffect, createResource, createSignal } from 'solid-js';
+import {
+  For,
+  Show,
+  createEffect,
+  createResource,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+} from 'solid-js';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FileText,
+  GitBranch,
+  Pencil,
+  RefreshCw,
+} from 'lucide-solid';
 import type { ChatMessage, ImagePart, PagePart } from '@/core/types';
 import { getAttachment } from '@/core/storage/repos';
 import { Markdown } from '@/ui/Markdown';
@@ -35,7 +54,8 @@ function PageChip(props: { part: PagePart }) {
   return (
     <div class="mb-1 flex items-center gap-1 text-[11px] text-[var(--muted)]">
       <span class="chip">
-        <span title={props.part.url}>📄 {props.part.title}</span>
+        <FileText size={12} />
+        <span title={props.part.url}>{props.part.title}</span>
       </span>
       <span>
         {t('chat.pageChars', { chars: formatNumber(props.part.chars) })}
@@ -50,23 +70,23 @@ function SiblingSwitch(props: { message: ChatMessage }) {
   const index = () => siblings().findIndex((sibling) => sibling.id === props.message.id);
   return (
     <Show when={siblings().length > 1}>
-      <div class="mb-1 flex items-center gap-1 text-[11px] text-[var(--muted)]">
+      <div class="mb-1 flex items-center gap-0.5 text-[11px] text-[var(--muted)]">
         <button
           type="button"
-          class="btn btn-ghost btn-icon"
+          class="btn btn-ghost btn-icon p-0.5"
           disabled={index() <= 0}
           onClick={() => actions.switchSibling(props.message.id, siblings()[index() - 1]!.id)}
         >
-          ‹
+          <ChevronLeft size={13} />
         </button>
         <span>{t('chat.siblings', { index: index() + 1, total: siblings().length })}</span>
         <button
           type="button"
-          class="btn btn-ghost btn-icon"
+          class="btn btn-ghost btn-icon p-0.5"
           disabled={index() >= siblings().length - 1}
           onClick={() => actions.switchSibling(props.message.id, siblings()[index() + 1]!.id)}
         >
-          ›
+          <ChevronRight size={13} />
         </button>
       </div>
     </Show>
@@ -76,6 +96,9 @@ function SiblingSwitch(props: { message: ChatMessage }) {
 function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
   const [editing, setEditing] = createSignal(false);
   const [draft, setDraft] = createSignal('');
+  const [showThinking, setShowThinking] = createSignal(false);
+  const [copied, setCopied] = createSignal(false);
+
   const isUser = () => props.message.role === 'user';
   const text = () => textOf(props.message);
   const thinking = () =>
@@ -91,7 +114,8 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
 
   const copy = async () => {
     await navigator.clipboard.writeText(text());
-    actions.setToast(t('common.copied'));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -123,10 +147,24 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
 
         <Show when={!isUser()}>
           <Show when={thinking()}>
-            <details class="mb-1 rounded-lg border border-[var(--border)] bg-[var(--panel)] px-2 py-1 text-[12px] text-[var(--muted)]">
-              <summary class="cursor-pointer select-none">thinking</summary>
-              <div class="mt-1 whitespace-pre-wrap">{thinking()}</div>
-            </details>
+            <div class="mb-1 rounded-lg border border-[var(--border)] bg-[var(--panel)]">
+              <button
+                type="button"
+                class="flex w-full items-center gap-1 px-2 py-1 text-left text-[12px] text-[var(--muted)]"
+                onClick={() => setShowThinking((value) => !value)}
+              >
+                <ChevronRight
+                  size={12}
+                  class={`transition-transform ${showThinking() ? 'rotate-90' : ''}`}
+                />
+                thinking
+              </button>
+              <Show when={showThinking()}>
+                <div class="whitespace-pre-wrap px-2 pb-2 text-[12px] text-[var(--muted)]">
+                  {thinking()}
+                </div>
+              </Show>
+            </div>
           </Show>
           <Show
             when={text()}
@@ -153,33 +191,45 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
         <div class="mt-1 w-full text-[12px] text-[var(--muted)]">{t('chat.interrupted')}</div>
       </Show>
 
-      <div class="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-[var(--muted)]">
+      <div class="mt-1 flex flex-wrap items-center gap-0.5 text-[11px] text-[var(--muted)]">
         <Show when={!props.streaming}>
-          <button type="button" class="btn btn-ghost btn-icon" title={t('common.copy')} onClick={copy}>
-            ⧉
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon p-1"
+            title={t('common.copy')}
+            onClick={copy}
+          >
+            <Show when={copied()} fallback={<Copy size={13} />}>
+              <Check size={13} />
+            </Show>
           </button>
           <Show when={isUser() && !editing()}>
-            <button type="button" class="btn btn-ghost btn-icon" title={t('chat.editMessage')} onClick={startEdit}>
-              ✎
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon p-1"
+              title={t('chat.editMessage')}
+              onClick={startEdit}
+            >
+              <Pencil size={13} />
             </button>
           </Show>
           <Show when={!isUser()}>
             <button
               type="button"
-              class="btn btn-ghost btn-icon"
+              class="btn btn-ghost btn-icon p-1"
               title={t('chat.regenerate')}
               onClick={() => actions.regenerate(props.message.id)}
             >
-              ↻
+              <RefreshCw size={13} />
             </button>
           </Show>
           <button
             type="button"
-            class="btn btn-ghost btn-icon"
+            class="btn btn-ghost btn-icon p-1"
             title={t('chat.branch')}
             onClick={() => void actions.branchFrom(props.message.id)}
           >
-            ⑃
+            <GitBranch size={13} />
           </button>
         </Show>
 
@@ -217,32 +267,56 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
 
 export function MessageList() {
   let scroller: HTMLDivElement | undefined;
+  let content: HTMLDivElement | undefined;
+  let pinned = true;
 
-  createEffect(() => {
-    const messages = pathMessages();
-    const last = messages[messages.length - 1];
-    const length = last ? last.parts.reduce((total, part) => total + JSON.stringify(part).length, 0) : 0;
-    if (messages.length === 0 && length === 0) return;
-    queueMicrotask(() => {
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  const scrollToBottom = () => {
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  };
+
+  onMount(() => {
+    const observer = new ResizeObserver(() => {
+      if (pinned) scrollToBottom();
     });
+    if (content) observer.observe(content);
+    scrollToBottom();
+    onCleanup(() => observer.disconnect());
   });
 
+  // Re-pin only when the conversation shape changes, not on every streamed token:
+  // a user who scrolled up during streaming must not be yanked back down.
+  createEffect(
+    on(
+      () => [pathMessages().length, state.streaming?.messageId ?? '', state.pending] as const,
+      () => {
+        pinned = true;
+        queueMicrotask(scrollToBottom);
+        requestAnimationFrame(scrollToBottom);
+      },
+      { defer: true },
+    ),
+  );
+
   return (
-    <div ref={scroller} class="flex-1 overflow-y-auto px-3 py-4">
+    <div
+      ref={scroller}
+      class="flex-1 overflow-y-auto px-3 py-4"
+      onScroll={() => {
+        if (!scroller) return;
+        pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+      }}
+    >
       <Show when={pathMessages().length === 0}>
         <div class="flex flex-col items-center justify-center gap-1 py-12 text-center">
           <div class="text-[15px] font-semibold">{t('chat.emptyTitle')}</div>
           <div class="max-w-[260px] text-[12px] text-[var(--muted)]">{t('chat.emptyHint')}</div>
         </div>
       </Show>
-      <div class="flex flex-col gap-4">
+
+      <div ref={content} class="flex flex-col gap-4">
         <For each={pathMessages()}>
           {(message) => (
-            <MessageItem
-              message={message}
-              streaming={state.streaming?.messageId === message.id}
-            />
+            <MessageItem message={message} streaming={state.streaming?.messageId === message.id} />
           )}
         </For>
         <Show when={state.pending && !state.streaming?.messageId}>

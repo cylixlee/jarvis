@@ -1,4 +1,4 @@
-import type { BuiltinProviderId, ProviderConfig, PageContext } from '../types';
+import type { ProviderConfig, PageContext } from '../types';
 
 export const ENGINE_CHANNEL = 'jarvis:engine';
 export const PROTOCOL_VERSION = 1;
@@ -62,15 +62,6 @@ export interface Envelope {
   payload: unknown;
 }
 
-export const BUILTIN_PROVIDER_IDS: BuiltinProviderId[] = ['openai', 'anthropic', 'deepseek', 'zai', 'openrouter'];
-
-export const BUILTIN_BASE_URLS: Record<BuiltinProviderId, string> = {
-  openai: 'https://api.openai.com/v1',
-  anthropic: 'https://api.anthropic.com/v1',
-  deepseek: 'https://api.deepseek.com/v1',
-  zai: 'https://api.z.ai/api/paas/v4',
-  openrouter: 'https://openrouter.ai/api/v1',
-};
 
 /** Provider id used inside the pi-ai registry. */
 export function registryProviderId(config: ProviderConfig): string {

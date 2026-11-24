@@ -1,4 +1,5 @@
 import { Show, onMount } from 'solid-js';
+import { Menu, Plus, Settings, X } from 'lucide-solid';
 import { t } from '@/i18n';
 import { Drawer } from './Drawer';
 import { MessageList } from './MessageList';
@@ -40,26 +41,29 @@ export default function App() {
           type="button"
           class="btn btn-ghost btn-icon"
           title={t('nav.chats')}
+          aria-label={t('nav.chats')}
           onClick={() => actions.toggleDrawer()}
         >
-          ☰
+          <Menu size={16} />
         </button>
         <div class="min-w-0 flex-1 truncate text-[13px] font-medium">{title()}</div>
         <button
           type="button"
           class="btn btn-ghost btn-icon"
           title={t('nav.newChat')}
+          aria-label={t('nav.newChat')}
           onClick={() => actions.newConversation()}
         >
-          ＋
+          <Plus size={16} />
         </button>
         <button
           type="button"
-          class="btn btn-ghost btn-icon"
+          class={`btn btn-ghost btn-icon ${state.view === 'settings' ? 'text-[var(--accent)]' : ''}`}
           title={t('nav.settings')}
+          aria-label={t('nav.settings')}
           onClick={() => actions.setView(state.view === 'settings' ? 'chat' : 'settings')}
         >
-          ⚙
+          <Settings size={16} />
         </button>
       </header>
 
@@ -88,7 +92,7 @@ export default function App() {
         <div class="flex items-start gap-2 border-t border-[var(--danger)] bg-[var(--panel)] px-3 py-1 text-[12px] text-[var(--danger)]">
           <span class="flex-1">{state.error}</span>
           <button type="button" class="btn btn-ghost btn-icon" onClick={() => actions.clearError()}>
-            ×
+            <X size={13} />
           </button>
         </div>
       </Show>

@@ -99,7 +99,18 @@ export interface RunRecord {
   finishedAt?: number;
 }
 
-export type BuiltinProviderId = 'openai' | 'anthropic' | 'deepseek' | 'zai' | 'openrouter';
+export type BuiltinProviderId =
+  | 'openai'
+  | 'anthropic'
+  | 'google'
+  | 'deepseek'
+  | 'zai'
+  | 'xai'
+  | 'groq'
+  | 'mistral'
+  | 'moonshotai'
+  | 'minimax'
+  | 'openrouter';
 
 export type ProviderKind = 'builtin' | 'openai-compatible' | 'anthropic-compatible';
 

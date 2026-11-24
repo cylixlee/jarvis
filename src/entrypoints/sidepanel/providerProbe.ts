@@ -1,12 +1,10 @@
 import type { ProviderModel } from '@/core/types';
-import { BUILTIN_BASE_URLS } from '@/core/llm/protocol';
 
 interface ProbeInput {
   kind: 'builtin' | 'openai-compatible' | 'anthropic-compatible';
   baseUrl?: string;
   apiKey: string;
   headers?: Record<string, string>;
-  builtinBaseUrl?: string;
 }
 
 interface ModelsResponse {
@@ -15,7 +13,7 @@ interface ModelsResponse {
 }
 
 function candidateUrls(input: ProbeInput): string[] {
-  const base = (input.baseUrl?.trim() || input.builtinBaseUrl || '').replace(/\/+$/, '');
+  const base = (input.baseUrl?.trim() || '').replace(/\/+$/, '');
   if (!base) return [];
   const urls = [`${base}/models`];
   if (!/\/v\d+$/i.test(base)) urls.push(`${base}/v1/models`);
@@ -60,10 +58,4 @@ export async function probeModels(input: ProbeInput): Promise<ProviderModel[]> {
     }
   }
   throw new Error(lastError || 'Could not fetch models');
-}
-
-export function builtinBaseUrl(providerId: string): string | undefined {
-  return providerId in BUILTIN_BASE_URLS
-    ? BUILTIN_BASE_URLS[providerId as keyof typeof BUILTIN_BASE_URLS]
-    : undefined;
 }

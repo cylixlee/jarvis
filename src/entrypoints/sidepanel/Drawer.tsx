@@ -1,4 +1,6 @@
 import { For, Show, createSignal } from 'solid-js';
+import { Plus, Trash2, X } from 'lucide-solid';
+import { ConfirmButton } from '@/ui/ConfirmButton';
 import { actions, state } from './store';
 import { relativeTime, t } from '@/i18n';
 
@@ -25,7 +27,7 @@ export function Drawer() {
           <div class="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
             <span class="text-[13px] font-semibold">{t('nav.chats')}</span>
             <button type="button" class="btn btn-ghost btn-icon" onClick={() => actions.toggleDrawer(false)}>
-              ×
+              <X size={15} />
             </button>
           </div>
 
@@ -75,14 +77,14 @@ export function Drawer() {
                             }}
                           />
                         </Show>
-                        <button
-                          type="button"
+                        <ConfirmButton
                           class="btn btn-ghost btn-icon opacity-0 group-hover:opacity-100"
                           title={t('chat.delete')}
-                          onClick={() => void actions.deleteConversation(conversation.id)}
+                          message={t('chat.deleteConfirm')}
+                          onConfirm={() => void actions.deleteConversation(conversation.id)}
                         >
-                          🗑
-                        </button>
+                          <Trash2 size={13} />
+                        </ConfirmButton>
                       </div>
                     </li>
                   )}
@@ -94,13 +96,14 @@ export function Drawer() {
           <div class="border-t border-[var(--border)] p-2">
             <button
               type="button"
-              class="btn w-full"
+              class="btn btn-primary w-full"
               onClick={() => {
                 actions.newConversation();
                 actions.toggleDrawer(false);
               }}
             >
-              ＋ {t('nav.newChat')}
+              <Plus size={14} />
+              {t('nav.newChat')}
             </button>
           </div>
         </aside>

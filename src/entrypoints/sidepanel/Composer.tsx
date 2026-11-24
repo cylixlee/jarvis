@@ -1,5 +1,7 @@
 import { For, Show, createEffect } from 'solid-js';
-import { actions, enabledProviders, modelsFor, state } from './store';
+import { Camera, FileText, ImagePlus, Send, Square, X } from 'lucide-solid';
+import { actions, enabledProviders, state } from './store';
+import { ModelPicker } from './ModelPicker';
 import { formatNumber, t } from '@/i18n';
 
 export function Composer() {
@@ -44,8 +46,6 @@ export function Composer() {
     textarea?.focus();
   };
 
-  const selectedValue = () => `${state.activeConfigId}::${state.activeModelId}`;
-
   return (
     <div class="border-t border-[var(--border)] bg-[var(--panel)] px-3 py-2">
       <div class="mb-1 flex flex-wrap items-center gap-1">
@@ -59,12 +59,14 @@ export function Composer() {
               }
             >
               <button type="button" class="btn btn-ghost text-[11px]" onClick={() => actions.attachPage()}>
-                📄 {t('chat.attachPage')}
+                <FileText size={13} />
+                {t('chat.attachPage')}
               </button>
             </Show>
           }
         >
           <span class="chip">
+            <FileText size={12} />
             <span title={state.page?.url}>{state.page?.title}</span>
             <span class="opacity-70">
               {t('chat.pageChars', { chars: formatNumber(state.page?.chars ?? 0) })}
@@ -75,7 +77,7 @@ export function Composer() {
               title={t('chat.removePage')}
               onClick={() => actions.detachPage()}
             >
-              ×
+              <X size={12} />
             </button>
           </span>
         </Show>
@@ -110,10 +112,10 @@ export function Composer() {
                 />
                 <button
                   type="button"
-                  class="absolute -right-1 -top-1 rounded-full bg-[var(--panel)] px-1 text-[11px] text-[var(--muted)] shadow"
+                  class="absolute -right-1 -top-1 rounded-full border border-[var(--border)] bg-[var(--panel)] p-0.5 text-[var(--muted)] shadow"
                   onClick={() => actions.removeImage(image.id)}
                 >
-                  ×
+                  <X size={11} />
                 </button>
               </div>
             )}
@@ -140,29 +142,12 @@ export function Composer() {
 
         <div class="mt-1 flex items-center justify-between gap-2">
           <div class="flex min-w-0 items-center gap-1">
-            <select
-              class="input max-w-[180px] truncate py-1 text-[11px]"
-              value={selectedValue()}
-              onChange={(event) => {
-                const [configId, ...rest] = event.currentTarget.value.split('::');
-                if (configId) actions.selectModel(configId, rest.join('::'));
-              }}
+            <Show
+              when={enabledProviders().length > 0}
+              fallback={<span class="text-[11px] text-[var(--muted)]">{t('chat.noProvider')}</span>}
             >
-              <Show when={enabledProviders().length === 0}>
-                <option value="">{t('chat.noProvider')}</option>
-              </Show>
-              <For each={enabledProviders()}>
-                {(provider) => (
-                  <optgroup label={provider.label}>
-                    <For each={modelsFor(provider.id)}>
-                      {(model) => (
-                        <option value={`${provider.id}::${model.id}`}>{model.name}</option>
-                      )}
-                    </For>
-                  </optgroup>
-                )}
-              </For>
-            </select>
+              <ModelPicker />
+            </Show>
 
             <input
               ref={fileInput}
@@ -181,7 +166,7 @@ export function Composer() {
               title={t('chat.attachImage')}
               onClick={() => fileInput?.click()}
             >
-              ＋
+              <ImagePlus size={15} />
             </button>
             <button
               type="button"
@@ -189,20 +174,33 @@ export function Composer() {
               title={t('chat.screenshot')}
               onClick={() => void actions.captureScreenshot()}
             >
-              📷
+              <Camera size={15} />
             </button>
           </div>
 
           <Show
             when={busy()}
             fallback={
-              <button type="button" class="btn btn-primary" disabled={!canSend()} onClick={() => void submit()}>
-                {t('chat.send')}
+              <button
+                type="button"
+                class="btn btn-primary btn-icon"
+                title={t('chat.send')}
+                aria-label={t('chat.send')}
+                disabled={!canSend()}
+                onClick={() => void submit()}
+              >
+                <Send size={15} />
               </button>
             }
           >
-            <button type="button" class="btn" onClick={() => actions.abort()}>
-              {t('chat.stop')}
+            <button
+              type="button"
+              class="btn btn-icon"
+              title={t('chat.stop')}
+              aria-label={t('chat.stop')}
+              onClick={() => actions.abort()}
+            >
+              <Square size={14} />
             </button>
           </Show>
         </div>

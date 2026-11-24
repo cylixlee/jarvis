@@ -42,8 +42,14 @@ function cacheLoader(load: () => Promise<unknown>): () => Promise<Provider<Api>>
 const builtinLoaders: Record<string, () => Promise<Provider<Api>>> = {
   openai: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/openai')).openaiProvider()),
   anthropic: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/anthropic')).anthropicProvider()),
+  google: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/google')).googleProvider()),
   deepseek: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/deepseek')).deepseekProvider()),
   zai: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/zai')).zaiProvider()),
+  xai: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/xai')).xaiProvider()),
+  groq: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/groq')).groqProvider()),
+  mistral: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/mistral')).mistralProvider()),
+  moonshotai: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/moonshotai')).moonshotaiProvider()),
+  minimax: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/minimax')).minimaxProvider()),
   openrouter: cacheLoader(async () => (await import('@earendil-works/pi-ai/providers/openrouter')).openrouterProvider()),
 };
 
