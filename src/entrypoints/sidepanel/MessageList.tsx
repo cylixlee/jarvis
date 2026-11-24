@@ -112,9 +112,13 @@ function TraceRow(props: {
             <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[var(--accent)] border-t-transparent" />
           </Show>
         </span>
-        <span class="shrink-0">{props.label}</span>
-        <Show when={props.detail}>
-          <span class="truncate text-[11.5px] opacity-70">{props.detail}</span>
+        <span class="shrink-0">
+          <Show when={props.label} keyed>
+            {(label) => <span class="trace-fade">{label}</span>}
+          </Show>
+        </span>
+        <Show when={props.detail} keyed>
+          {(detail) => <span class="trace-fade truncate text-[11.5px] opacity-70">{detail}</span>}
         </Show>
         <span class="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] opacity-60">
           <Show when={props.meta}>{props.meta}</Show>
@@ -246,15 +250,33 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
     [...tools()].reverse().find((part) => part.status === 'running');
   const lastPartType = () => props.message.parts[props.message.parts.length - 1]?.type;
   const activity = (): { label: string; detail: string } => {
+    if (!props.streaming) return { label: traceLabel(), detail: '' };
+    // Once the answer starts streaming, never flash a stale tool summary.
+    if (text()) return { label: t('chat.answering'), detail: '' };
     const running = runningTool();
     if (running) return { label: toolLabel(running.name), detail: toolSummary(running.args) };
-    if (!props.streaming) return { label: traceLabel(), detail: '' };
-    if (lastPartType() === 'text') return { label: t('chat.answering'), detail: '' };
     if (lastPartType() === 'thinking') return { label: t('thinking.label'), detail: '' };
     return { label: t('chat.working'), detail: '' };
   };
-  const finishedTrace = () =>
-    Boolean(thinking()) || tools().length > 0;
+  const finishedTrace = () => Boolean(thinking()) || tools().length > 0;
+
+  // Rapid tool calls would otherwise flicker the summary. Show a label only
+  // after it has been stable for a beat; final/answering states switch at once.
+  const [activityShown, setActivityShown] = createSignal(activity());
+  let activityTimer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    const next = activity();
+    const current = activityShown();
+    if (next.label === current.label && next.detail === current.detail) return;
+    const immediate = !props.streaming || next.label === t('chat.answering');
+    clearTimeout(activityTimer);
+    if (immediate) {
+      setActivityShown(next);
+      return;
+    }
+    activityTimer = setTimeout(() => setActivityShown(next), 500);
+  });
+  onCleanup(() => clearTimeout(activityTimer));
 
   const startEdit = () => {
     setDraft(text());
@@ -295,13 +317,13 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
         </Show>
 
         <Show when={!isUser()}>
-          <Show when={finishedTrace()}>
+          <Show when={props.streaming || finishedTrace()}>
             <div class="mb-0.5">
               <TraceRow
                 open={showTrace()}
                 state={props.streaming ? 'running' : traceFailed() ? 'error' : 'done'}
-                label={activity().label}
-                detail={activity().detail}
+                label={activityShown().label}
+                detail={activityShown().detail}
                 icon={<Sparkles size={12} class="text-[var(--accent)]" />}
                 onToggle={() => setShowTrace((value) => !value)}
               >
@@ -320,11 +342,6 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
             >
               <Markdown content={text()} final={!props.streaming} />
             </Suspense>
-          </Show>
-          <Show when={props.streaming && !text() && !finishedTrace()}>
-            <div class="flex items-center py-1.5 text-[var(--muted)]">
-              <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-            </div>
           </Show>
         </Show>
       </div>

@@ -559,6 +559,11 @@ body {
 .ui-fade-in {
   animation: ui-fade-in 160ms ease-out;
 }
+
+/* Label swaps inside the trace row; short so fast tool calls feel smooth. */
+.trace-fade {
+  animation: ui-fade-in 140ms ease-out;
+}
 .ui-fade-out {
   animation: ui-fade-out 140ms ease-in forwards;
 }
