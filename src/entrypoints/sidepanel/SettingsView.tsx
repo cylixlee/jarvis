@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { For, Show, createSignal, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
 import { X } from 'lucide-solid';
 import { ConfirmButton } from '@/ui/ConfirmButton';
 import { createStore } from 'solid-js/store';
@@ -24,7 +24,7 @@ function blankConfig(): ProviderConfig {
     id: uid(),
     label: '',
     kind: 'builtin',
-    providerId: 'openai',
+    providerId: 'deepseek',
     apiKey: '',
     models: [],
     enabled: true,
@@ -46,22 +46,24 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal('');
   const [manualId, setManualId] = createSignal('');
+  let autoFetchTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastAutoFetch = '';
 
-  onMount(() => {
-    if (config.kind === 'builtin') void fetchCatalog();
+  // Fetch once automatically as soon as credentials are available, but never
+  // overwrite an existing selection (opening an old provider must not reset it).
+  createEffect(() => {
+    const signature = [config.kind, config.providerId, config.baseUrl ?? '', config.apiKey].join('|');
+    if (autoFetchTimer) clearTimeout(autoFetchTimer);
+    if (!config.apiKey.trim() || config.models.length > 0) return;
+    if (signature === lastAutoFetch) return;
+    autoFetchTimer = setTimeout(() => {
+      lastAutoFetch = signature;
+      void fetchProbe();
+    }, 800);
   });
-
-  const fetchCatalog = async () => {
-    setBusy(true);
-    setMessage('');
-    try {
-      setCatalog(await actions.loadCatalog({ ...config }));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+  onCleanup(() => {
+    if (autoFetchTimer) clearTimeout(autoFetchTimer);
+  });
 
   const fetchProbe = async () => {
     setBusy(true);
@@ -69,6 +71,7 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
     try {
       const models = await probeModels({
         kind: config.kind,
+        providerId: config.providerId,
         baseUrl: config.baseUrl,
         apiKey: config.apiKey,
         headers: config.headers,
@@ -83,6 +86,7 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
           thinking: false,
         })),
       );
+      // Default to selecting everything the provider reports.
       setConfig(
         'models',
         models.map((model) => ({ id: model.id, label: model.label })),
@@ -122,6 +126,7 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
   };
 
   const save = () => {
+    if (busy()) return;
     const label =
       config.label.trim() ||
       (config.kind === 'builtin' ? knownProviderLabel(config.providerId) : 'Provider');
@@ -165,7 +170,6 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
                 baseUrl: parsed.kind === 'builtin' ? undefined : config.baseUrl,
               });
               setCatalog([]);
-              if (parsed.kind === 'builtin') void fetchCatalog();
             }}
           />
         </div>
@@ -211,7 +215,7 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
             <button
               type="button"
               class="btn btn-ghost text-[11px]"
-              onClick={() => (config.kind === 'builtin' ? void fetchCatalog() : void fetchProbe())}
+              onClick={() => void fetchProbe()}
             >
               {busy() ? t('providers.probing') : t('providers.probe')}
             </button>
@@ -261,8 +265,11 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
               </For>
             </div>
           </Show>
+        </div>
 
-          <div class="mt-1 flex gap-1">
+        <div>
+          <label class="label">{t('providers.addModel')}</label>
+          <div class="flex gap-1">
             <input
               class="input"
               placeholder={t('providers.modelId')}
@@ -272,8 +279,8 @@ function ProviderEditor(props: { initial: ProviderConfig }) {
                 if (event.key === 'Enter') addManual();
               }}
             />
-            <button type="button" class="btn" onClick={addManual}>
-              {t('providers.addModel')}
+            <button type="button" class="btn shrink-0" onClick={addManual}>
+              {t('common.add')}
             </button>
           </div>
         </div>

@@ -180,17 +180,20 @@ function pickDefaultModel(): void {
   setState({ activeConfigId: config.id, activeModelId: modelId });
 }
 
-async function refreshModels(): Promise<void> {
-  const providers = state.providers.filter((provider) => provider.enabled);
-  for (const provider of providers) {
-    try {
-      const response = await engineClient.request<{ models?: ModelInfo[]; error?: string }>('models.list', {
-        config: provider,
-      });
-      setState('models', provider.id, response.models ?? []);
-    } catch {
-      setState('models', provider.id, []);
-    }
+function refreshModels(): void {
+  for (const provider of state.providers) {
+    setState(
+      'models',
+      provider.id,
+      provider.models.map((model) => ({
+        id: model.id,
+        name: model.label ?? model.id,
+        contextWindow: model.contextWindow ?? 128_000,
+        maxTokens: model.maxTokens ?? 8192,
+        vision: Boolean(model.vision),
+        thinking: Boolean(model.thinking),
+      })),
+    );
   }
   if (!state.activeModelId) pickDefaultModel();
 }
@@ -308,6 +311,7 @@ export const actions = {
       setState({ settings, providers });
       applyLocale(settings.locale);
       applyTheme(settings.theme);
+      refreshModels();
 
       setState('conversations', await repo.listConversations());
       engineClient.onEvent(handleEngineEvent);
@@ -326,12 +330,9 @@ export const actions = {
         if (info.status === 'complete' && state.settings.pageContext.enabled) void connectPageBridge();
       });
 
-      // Booting the offscreen engine and fetching provider catalogs is slow and
-      // must not delay the first paint.
+      // Booting the offscreen engine must not delay the first paint.
       void (async () => {
         await engineClient.ensure();
-        await refreshModels();
-        if (!state.activeModelId) pickDefaultModel();
         void connectPageBridge();
       })();
     } catch (error) {
@@ -653,7 +654,7 @@ export const actions = {
   async saveProviders(next: ProviderConfig[]): Promise<void> {
     setState('providers', next);
     await saveProviders(next);
-    await refreshModels();
+    refreshModels();
     if (!next.some((provider) => provider.id === state.activeConfigId && provider.enabled)) {
       pickDefaultModel();
     }
@@ -671,16 +672,6 @@ export const actions = {
   async removeProvider(id: string): Promise<void> {
     await actions.saveProviders(state.providers.filter((provider) => provider.id !== id));
     if (state.editingProviderId === id) setState('editingProviderId', null);
-  },
-
-  async loadCatalog(config: ProviderConfig): Promise<ModelInfo[]> {
-    const response = await engineClient.request<{ models?: ModelInfo[]; error?: string }>('models.list', {
-      config,
-    });
-    if (response.error) throw new Error(response.error);
-    const models = response.models ?? [];
-    setState('models', config.id, models);
-    return models;
   },
 
   detachPage(): void {

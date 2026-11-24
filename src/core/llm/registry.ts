@@ -123,34 +123,43 @@ export async function ensureProvider(config: ProviderConfig): Promise<string> {
 export async function resolveModel(config: ProviderConfig, modelId: string): Promise<Model<Api>> {
   const providerId = await ensureProvider(config);
   const found = registry().getModel(providerId, modelId);
-  if (!found) {
+  const baseUrl = config.baseUrl?.trim().replace(/\/+$/, '');
+  if (found) return baseUrl ? { ...found, baseUrl } : found;
+
+  if (config.kind !== 'builtin') {
     throw new Error(`Model "${modelId}" is not available in "${config.label}"`);
   }
-  const baseUrl = config.baseUrl?.trim().replace(/\/+$/, '');
-  return config.kind === 'builtin' && baseUrl ? { ...found, baseUrl } : found;
+
+  // The model came from the provider's own `/models` list but is unknown to the
+  // bundled catalog (newer releases, aliases, fine-tunes). Reuse the provider's
+  // catalog defaults for API/baseUrl/cost and let the user's config fill the rest.
+  const defaults = registry().getModels(providerId)[0];
+  if (!defaults) throw new Error(`Provider "${config.label}" exposes no models`);
+  const configured = config.models.find((model) => model.id === modelId);
+  const input: Model<Api>['input'] =
+    configured?.vision === false ? ['text'] : ['text', 'image'];
+
+  return {
+    id: modelId,
+    name: configured?.label ?? modelId,
+    api: defaults.api,
+    provider: providerId,
+    baseUrl: baseUrl || defaults.baseUrl,
+    reasoning: Boolean(configured?.thinking),
+    input,
+    cost: defaults.cost,
+    contextWindow: configured?.contextWindow ?? defaults.contextWindow ?? 128_000,
+    maxTokens: configured?.maxTokens ?? 8192,
+  };
 }
 
 export async function listModels(config: ProviderConfig): Promise<ModelInfo[]> {
-  if (config.kind !== 'builtin') {
-    return config.models.map((model) => ({
-      id: model.id,
-      name: model.label ?? model.id,
-      contextWindow: model.contextWindow ?? 128_000,
-      maxTokens: model.maxTokens ?? 8192,
-      vision: Boolean(model.vision),
-      thinking: Boolean(model.thinking),
-    }));
-  }
-  const providerId = await ensureProvider(config);
-  return registry()
-    .getModels(providerId)
-    .map((model) => ({
-      id: model.id,
-      name: model.name || model.id,
-      contextWindow: model.contextWindow,
-      maxTokens: model.maxTokens,
-      vision: model.input.includes('image'),
-      thinking: model.reasoning,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return config.models.map((model) => ({
+    id: model.id,
+    name: model.label ?? model.id,
+    contextWindow: model.contextWindow ?? 128_000,
+    maxTokens: model.maxTokens ?? 8192,
+    vision: Boolean(model.vision),
+    thinking: Boolean(model.thinking),
+  }));
 }
