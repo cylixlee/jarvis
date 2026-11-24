@@ -60,7 +60,7 @@ export function Composer() {
             <button
               type="button"
               class="action-pill is-active"
-              title={t('chat.browserControlOff')}
+              title={t('chat.browserControlDisable')}
               onClick={() => void actions.toggleBrowserControl()}
             >
               <MousePointer2 size={11} />

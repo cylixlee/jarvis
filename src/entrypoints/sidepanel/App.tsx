@@ -94,13 +94,27 @@ export default function App() {
           fallback={
             <Show when={state.providers.length > 0} fallback={<Onboarding />}>
               <MessageList />
-              <Composer />
+              <div class="relative">
+                <Show when={state.toast}>
+                  <div class="pointer-events-none absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap ui-fade-in rounded-full bg-[var(--fg)] px-3 py-1 text-[11px] text-[var(--bg)] opacity-90">
+                    {state.toast}
+                  </div>
+                </Show>
+                <Composer />
+              </div>
             </Show>
           }
         >
-          <Suspense fallback={<div class="flex-1" />}>
-            <SettingsView />
-          </Suspense>
+          <div class="relative flex min-h-0 flex-1 flex-col">
+            <Suspense fallback={<div class="flex-1" />}>
+              <SettingsView />
+            </Suspense>
+            <Show when={state.toast}>
+              <div class="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap ui-fade-in rounded-full bg-[var(--fg)] px-3 py-1 text-[11px] text-[var(--bg)] opacity-90">
+                {state.toast}
+              </div>
+            </Show>
+          </div>
         </Show>
       </Show>
 
@@ -110,12 +124,6 @@ export default function App() {
           <button type="button" class="btn btn-ghost btn-icon" onClick={() => actions.clearError()}>
             <X size={13} />
           </button>
-        </div>
-      </Show>
-
-      <Show when={state.toast}>
-        <div class="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 ui-fade-in rounded-full bg-[var(--fg)] px-3 py-1 text-[11px] text-[var(--bg)] opacity-90">
-          {state.toast}
         </div>
       </Show>
 

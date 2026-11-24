@@ -46,6 +46,7 @@ export const en = {
   'chat.browserControl': 'Control browser',
   'chat.browserControlOn': 'Jarvis can now control your browser',
   'chat.browserControlOff': 'Browser control turned off',
+  'chat.browserControlDisable': 'Turn off browser control',
   'chat.browserControlHint': 'Let Jarvis click, type and navigate every tab (needs tool calling)',
   'chat.toolRunning': 'Running',
   'chat.toolFailed': 'Failed',

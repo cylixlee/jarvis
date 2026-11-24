@@ -48,6 +48,7 @@ export const zhCN: Record<MsgKey, string> = {
   'chat.browserControl': '操控浏览器',
   'chat.browserControlOn': 'Jarvis 现在可以操控浏览器',
   'chat.browserControlOff': '已关闭浏览器操控',
+  'chat.browserControlDisable': '关闭浏览器操控',
   'chat.browserControlHint': '允许 Jarvis 点击、输入并切换所有标签页（需模型支持工具调用）',
   'chat.toolRunning': '执行中',
   'chat.toolFailed': '失败',
