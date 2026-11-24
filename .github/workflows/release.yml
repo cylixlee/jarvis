@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm compile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          name="jarvis-${version}-chrome"
+          mkdir -p dist
+          (cd .output/chrome-mv3 && zip -qr "../../dist/${name}.zip" .)
+          tar -czf "dist/${name}.tar.gz" -C .output/chrome-mv3 .
+          ls -lh dist
+
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/jarvis-*-chrome.zip
+            dist/jarvis-*-chrome.tar.gz
+          fail_on_unmatched_files: true
+          generate_release_notes: true
