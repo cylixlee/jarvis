@@ -1,11 +1,14 @@
-import { Show, onMount } from 'solid-js';
+import { Show, Suspense, lazy, onMount } from 'solid-js';
 import { Menu, Plus, Settings, X } from 'lucide-solid';
 import { t } from '@/i18n';
 import { Drawer } from './Drawer';
 import { MessageList } from './MessageList';
 import { Composer } from './Composer';
-import { SettingsView } from './SettingsView';
 import { actions, activeConversation, state } from './store';
+
+const SettingsView = lazy(() =>
+  import('./SettingsView').then((module) => ({ default: module.SettingsView })),
+);
 
 function Onboarding() {
   return (
@@ -84,7 +87,9 @@ export default function App() {
             </Show>
           }
         >
-          <SettingsView />
+          <Suspense fallback={<div class="flex-1" />}>
+            <SettingsView />
+          </Suspense>
         </Show>
       </Show>
 

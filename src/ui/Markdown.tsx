@@ -1,7 +1,18 @@
 import { createSignal, onCleanup, onMount } from 'solid-js';
-import MarkdownRender, { type NodeComponentProps } from 'markstream-solid';
+import MarkdownRender, {
+  type NodeComponentProps,
+  enableKatex,
+  enableMermaid,
+} from 'markstream-solid';
+import 'markstream-solid/index.css';
+import 'katex/dist/katex.min.css';
 import { highlightCode } from './highlight';
 import { t } from '@/i18n';
+
+// Configured here (not in main.tsx) so the markdown stack stays out of the
+// initial bundle and only loads when the first message is rendered.
+enableKatex(() => import('katex').then((module) => module.default));
+enableMermaid(() => import('mermaid').then((module) => module.default));
 
 interface CodeNode {
   code?: string;

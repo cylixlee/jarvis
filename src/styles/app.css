@@ -349,8 +349,10 @@ body {
 }
 
 /* Our custom code block owns the only rounded surface: neutralise markstream's
-   pre/code radius, padding and background so corners are not doubled. */
-.markstream-solid .jarvis-code pre.jarvis-code-pre {
+   pre/code radius, padding and background so corners are not doubled.
+   All markstream overrides are scoped with `#root` so they keep winning even
+   though markstream's stylesheet now loads lazily, after this file. */
+#root .markstream-solid .jarvis-code pre.jarvis-code-pre {
   margin: 0;
   padding: 0.75rem;
   border-radius: 0;
@@ -358,8 +360,8 @@ body {
   color: var(--code-fg);
   overflow-x: auto;
 }
-.markstream-solid .jarvis-code pre.jarvis-code-pre code,
-.markstream-solid .jarvis-code pre.jarvis-code-pre code.hljs {
+#root .markstream-solid .jarvis-code pre.jarvis-code-pre code,
+#root .markstream-solid .jarvis-code pre.jarvis-code-pre code.hljs {
   display: block;
   padding: 0;
   border: 0;
@@ -371,34 +373,34 @@ body {
 
 /* Task lists: keep the checkbox aligned and never let markstream's negative
    indent push item text outside the panel. */
-.markstream-solid li:has(.checkbox-node) {
+#root .markstream-solid li:has(.checkbox-node) {
   margin-left: 0;
   list-style: none;
 }
-.markstream-solid .checkbox-node {
+#root .markstream-solid .checkbox-node {
   margin-right: 0.45em;
 }
 
 /* Empty HTML wrappers (e.g. task-list labels) should not add block margins. */
-.markstream-solid .markstream-nested-custom:empty {
+#root .markstream-solid .markstream-nested-custom:empty {
   display: none;
   margin: 0;
 }
 
 /* Footnotes: make both directions visibly clickable. */
-.markstream-solid .footnote-link {
+#root .markstream-solid .footnote-link {
   color: var(--accent);
   text-decoration: none;
   padding: 0 0.15em;
 }
-.markstream-solid .footnote-anchor {
+#root .markstream-solid .footnote-anchor {
   color: var(--accent);
   margin-left: 0.3em;
   font-size: 0.95em;
   line-height: 1;
   text-decoration: none;
 }
-.markstream-solid .footnote-node {
+#root .markstream-solid .footnote-node {
   margin: 0.45rem 0 0;
   padding-top: 0.45rem;
   border-top: 1px solid var(--border);
@@ -408,7 +410,7 @@ body {
 }
 
 /* Kill markstream's paragraph spacing inside footnotes so each item is compact. */
-.markstream-solid .footnote-node .paragraph-node {
+#root .markstream-solid .footnote-node .paragraph-node {
   margin: 0;
   line-height: inherit;
 }
@@ -416,7 +418,7 @@ body {
 /* Mirror the reference label at the start of each footnote body. The label is
    read from the node id by Markdown.tsx, because `contain: content` on the
    footnote content scopes CSS counters (they would reset for every item). */
-.markstream-solid div.footnote-node::before {
+#root .markstream-solid div.footnote-node::before {
   content: '[' attr(data-footnote-label) ']';
   display: block;
   font-size: 0.85em;
@@ -428,9 +430,8 @@ body {
 
 /* Two-line footnote: the label gets its own line above the body. Markstream's
    flex layout would otherwise try to align the label with the body, and
-   `contain: content` on the body breaks flex baseline resolution. The extra
-   `div` keeps this override ahead of markstream's `.footnote-node` rule. */
-.markstream-solid div.footnote-node {
+   `contain: content` on the body breaks flex baseline resolution. */
+#root .markstream-solid div.footnote-node {
   display: block;
 }
 

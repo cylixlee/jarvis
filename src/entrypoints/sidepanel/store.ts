@@ -312,14 +312,12 @@ export const actions = {
       setState('conversations', await repo.listConversations());
       engineClient.onEvent(handleEngineEvent);
 
-      await engineClient.ensure();
-      await refreshModels();
-      pickDefaultModel();
-
+      // Open the most recent conversation before flipping `ready`, so the panel
+      // never flashes an empty state on top of an existing chat.
       const first = state.conversations[0];
       if (first) await actions.openConversation(first.id);
 
-      void connectPageBridge();
+      setState('ready', true);
 
       browser.tabs.onActivated.addListener(() => {
         if (state.settings.pageContext.enabled) void connectPageBridge();
@@ -327,6 +325,15 @@ export const actions = {
       browser.tabs.onUpdated.addListener((_tabId, info) => {
         if (info.status === 'complete' && state.settings.pageContext.enabled) void connectPageBridge();
       });
+
+      // Booting the offscreen engine and fetching provider catalogs is slow and
+      // must not delay the first paint.
+      void (async () => {
+        await engineClient.ensure();
+        await refreshModels();
+        if (!state.activeModelId) pickDefaultModel();
+        void connectPageBridge();
+      })();
     } catch (error) {
       setState('error', error instanceof Error ? error.message : String(error));
     } finally {

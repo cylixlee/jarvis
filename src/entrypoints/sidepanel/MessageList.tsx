@@ -1,9 +1,11 @@
 import {
   For,
   Show,
+  Suspense,
   createEffect,
   createResource,
   createSignal,
+  lazy,
   on,
   onCleanup,
   onMount,
@@ -20,9 +22,14 @@ import {
 } from 'lucide-solid';
 import type { ChatMessage, ImagePart, PagePart } from '@/core/types';
 import { getAttachment } from '@/core/storage/repos';
-import { Markdown } from '@/ui/Markdown';
 import { formatNumber, t } from '@/i18n';
 import { actions, pathMessages, siblingsOf, state } from './store';
+
+// Markdown + highlighting + KaTeX CSS are the heaviest part of the UI; keep
+// them out of the panel's first paint.
+const Markdown = lazy(() =>
+  import('@/ui/Markdown').then((module) => ({ default: module.Markdown })),
+);
 
 function textOf(message: ChatMessage): string {
   return message.parts
@@ -183,7 +190,11 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
             </div>
           </Show>
           <Show when={text()}>
-            <Markdown content={text()} final={!props.streaming} />
+            <Suspense
+              fallback={<div class="whitespace-pre-wrap break-words text-[13.5px]">{text()}</div>}
+            >
+              <Markdown content={text()} final={!props.streaming} />
+            </Suspense>
           </Show>
         </Show>
       </div>

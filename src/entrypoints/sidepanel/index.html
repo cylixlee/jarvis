@@ -5,9 +5,82 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Jarvis</title>
     <meta name="manifest.default_title" content="Jarvis" />
+    <meta name="color-scheme" content="light dark" />
+    <style>
+      /* Painted before any JS runs, so opening the panel never flashes white. */
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        background: #fafafa;
+        color: #18181b;
+        font: 13px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #111113;
+          color: #f4f4f5;
+        }
+      }
+      #boot {
+        display: flex;
+        height: 100%;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      #boot img {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        opacity: 0.9;
+      }
+      #boot .dots {
+        display: flex;
+        gap: 6px;
+      }
+      #boot .dots span {
+        width: 5px;
+        height: 5px;
+        border-radius: 999px;
+        background: currentColor;
+        opacity: 0.25;
+        animation: boot-pulse 1.2s ease-in-out infinite;
+      }
+      #boot .dots span:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      #boot .dots span:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      @keyframes boot-pulse {
+        0%,
+        100% {
+          opacity: 0.18;
+        }
+        50% {
+          opacity: 0.7;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot .dots span {
+          animation: none;
+          opacity: 0.5;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" aria-label="Jarvis">
+        <img src="/icon/128.png" alt="" />
+        <div class="dots"><span></span><span></span><span></span></div>
+      </div>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>
