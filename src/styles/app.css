@@ -265,6 +265,27 @@ body {
   color: var(--accent);
 }
 
+.action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+.action-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .markdown-body {
   word-break: break-word;
 }
@@ -339,15 +360,45 @@ body {
 }
 .markstream-solid .footnote-anchor {
   color: var(--accent);
-  margin-left: 0.35em;
+  margin-left: 0.3em;
+  font-size: 0.95em;
+  line-height: 1;
   text-decoration: none;
 }
 .markstream-solid .footnote-node {
-  margin: 0.6rem 0 0;
-  padding-top: 0.5rem;
+  margin: 0.45rem 0 0;
+  padding-top: 0.45rem;
   border-top: 1px solid var(--border);
-  font-size: 0.9em;
+  font-size: 0.82em;
+  line-height: 1.5;
   color: var(--muted);
+}
+
+/* Kill markstream's paragraph spacing inside footnotes so each item is compact. */
+.markstream-solid .footnote-node .paragraph-node {
+  margin: 0;
+  line-height: inherit;
+}
+
+/* Mirror the reference label at the start of each footnote body. The label is
+   read from the node id by Markdown.tsx, because `contain: content` on the
+   footnote content scopes CSS counters (they would reset for every item). */
+.markstream-solid div.footnote-node::before {
+  content: '[' attr(data-footnote-label) ']';
+  display: block;
+  font-size: 0.85em;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: var(--accent);
+  margin-bottom: 0.16rem;
+}
+
+/* Two-line footnote: the label gets its own line above the body. Markstream's
+   flex layout would otherwise try to align the label with the body, and
+   `contain: content` on the body breaks flex baseline resolution. The extra
+   `div` keeps this override ahead of markstream's `.footnote-node` rule. */
+.markstream-solid div.footnote-node {
+  display: block;
 }
 
 /* Chrome-style syntax palette driven by theme tokens (no always-dark block). */

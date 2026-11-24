@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createSignal, onCleanup, onMount } from 'solid-js';
 import MarkdownRender, { type NodeComponentProps } from 'markstream-solid';
 import { highlightCode } from './highlight';
 import { t } from '@/i18n';
@@ -65,6 +65,41 @@ function CodeBlock(props: NodeComponentProps) {
 
 export function Markdown(props: { content: string; final: boolean }) {
   let root: HTMLDivElement | undefined;
+
+  // markstream puts the footnote label in the node id (`fnref--<label>`) and
+  // renders `[label]` in the reference. Mirror that label in the footnote body.
+  // CSS counters cannot be used: `.footnote-node__content` has `contain: content`,
+  // which scopes counters and resets them for every footnote.
+  const labelFootnotes = () => {
+    if (!root) return;
+    const references = [...root.querySelectorAll<HTMLAnchorElement>('.footnote-link')].map((link) =>
+      (link.textContent ?? '').replace(/[[\]]/g, '').trim(),
+    );
+    root.querySelectorAll<HTMLElement>('.footnote-node').forEach((node, index) => {
+      const id = node.id ?? '';
+      const fromId = id.startsWith('fnref--') ? id.slice('fnref--'.length) : '';
+      node.dataset.footnoteLabel = fromId || references[index] || String(index + 1);
+    });
+  };
+
+  onMount(() => {
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        labelFootnotes();
+      });
+    });
+    if (root) {
+      observer.observe(root, { childList: true, subtree: true });
+      labelFootnotes();
+    }
+    onCleanup(() => {
+      observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    });
+  });
 
   // Anchor navigation (footnote references) has to scroll our inner container,
   // not the extension document, and must win against the message-list autoscroll.

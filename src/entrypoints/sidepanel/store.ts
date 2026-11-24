@@ -46,6 +46,7 @@ interface State {
   toast: string;
   draft: string;
   page: PageContext | null;
+  pageInfo: { url: string; title: string } | null;
   pageSupported: boolean;
   pageSuspended: boolean;
   selection: string;
@@ -72,6 +73,7 @@ export const [state, setState] = createStore<State>({
   toast: '',
   draft: '',
   page: null,
+  pageInfo: null,
   pageSupported: false,
   pageSuspended: false,
   selection: '',
@@ -245,7 +247,7 @@ export async function connectPageBridge(forceExtract = false): Promise<void> {
   pageCleanup = null;
 
   if (!state.settings.pageContext.enabled) {
-    setState({ page: null, pageSupported: false, selection: '' });
+    setState({ page: null, pageInfo: null, pageSupported: false, selection: '' });
     return;
   }
 
@@ -255,7 +257,10 @@ export async function connectPageBridge(forceExtract = false): Promise<void> {
   pageCleanup = await connectPage(
     {
       onReady: (info) => {
-        setState({ pageSupported: info.supported });
+        setState({
+          pageSupported: info.supported,
+          pageInfo: info.supported ? { url: info.url, title: info.title } : null,
+        });
         if (!info.supported) setState({ page: null, selection: '' });
       },
       onPage: (payload) => {
@@ -275,7 +280,15 @@ export async function connectPageBridge(forceExtract = false): Promise<void> {
           });
         })();
       },
-      onSelection: (text) => setState('selection', text),
+      onSelection: (text) => {
+        // Page attachment and text selection are mutually exclusive: starting a
+        // selection drops the page so the selection actions become available.
+        if (text.trim() && state.page) {
+          setState({ page: null, pageSuspended: true, selection: text });
+          return;
+        }
+        setState('selection', text);
+      },
     },
     { extract: shouldExtract },
   );
@@ -654,7 +667,7 @@ export const actions = {
   },
 
   attachPage(): void {
-    setState({ pageSuspended: false });
+    setState({ pageSuspended: false, selection: '' });
     void connectPageBridge(true);
   },
 

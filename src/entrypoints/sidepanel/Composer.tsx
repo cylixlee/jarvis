@@ -37,8 +37,8 @@ export function Composer() {
   const applySelectionAction = (template: string) => {
     const prompt = template
       .replaceAll('{{selection}}', state.selection)
-      .replaceAll('{{title}}', state.page?.title ?? '')
-      .replaceAll('{{url}}', state.page?.url ?? '');
+      .replaceAll('{{title}}', state.pageInfo?.title ?? '')
+      .replaceAll('{{url}}', state.pageInfo?.url ?? '');
     if (state.settings.selectionAutoSend) {
       void actions.send(prompt);
       return;
@@ -50,27 +50,16 @@ export function Composer() {
   return (
     <div class="border-t border-[var(--border)] bg-[var(--panel)] px-3 py-2">
       <div class="mb-2 flex flex-col gap-1">
+        <Show when={!state.page && state.selection.trim().length > 0}>
+          <div class="flex">
+            <span class="chip">
+              {t('chat.selection', { chars: formatNumber(state.selection.length) })}
+            </span>
+          </div>
+        </Show>
+
         <div class="flex flex-wrap items-center gap-1">
-          <Show
-            when={state.page}
-            fallback={
-              <Show
-                when={state.pageSupported}
-                fallback={
-                  <span class="text-[11px] text-[var(--muted)]">{t('chat.pageUnsupported')}</span>
-                }
-              >
-                <button
-                  type="button"
-                  class="btn btn-ghost text-[11px]"
-                  onClick={() => actions.attachPage()}
-                >
-                  <FileText size={13} />
-                  {t('chat.attachPage')}
-                </button>
-              </Show>
-            }
-          >
+          <Show when={state.page}>
             <span class="chip">
               <FileText size={12} />
               <span title={state.page?.url}>{state.page?.title}</span>
@@ -87,28 +76,37 @@ export function Composer() {
               </button>
             </span>
           </Show>
-        </div>
 
-        <Show when={state.selection.trim().length > 0}>
-          <div class="flex justify-center">
-            <span class="chip">
-              {t('chat.selection', { chars: formatNumber(state.selection.length) })}
-            </span>
-          </div>
-          <div class="flex flex-wrap items-center justify-center gap-1">
-            <For each={state.settings.selectionActions}>
-              {(action) => (
-                <button
-                  type="button"
-                  class="rounded-full border border-[var(--border)] bg-transparent px-2.5 py-0.5 text-[11px] text-[var(--muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                  onClick={() => applySelectionAction(action.promptTemplate)}
+          <Show when={!state.page}>
+            <Show
+              when={state.selection.trim().length > 0}
+              fallback={
+                <Show
+                  when={state.pageSupported}
+                  fallback={
+                    <span class="text-[11px] text-[var(--muted)]">{t('chat.pageUnsupported')}</span>
+                  }
                 >
-                  {selectionActionLabel(action)}
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
+                  <button type="button" class="action-pill" onClick={() => actions.attachPage()}>
+                    {t('chat.attachPage')}
+                  </button>
+                </Show>
+              }
+            >
+              <For each={state.settings.selectionActions}>
+                {(action) => (
+                  <button
+                    type="button"
+                    class="action-pill"
+                    onClick={() => applySelectionAction(action.promptTemplate)}
+                  >
+                    {selectionActionLabel(action)}
+                  </button>
+                )}
+              </For>
+            </Show>
+          </Show>
+        </div>
       </div>
 
       <Show when={state.images.length > 0}>
