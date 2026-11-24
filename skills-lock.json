@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "skills": {
+    "solidjs": {
+      "source": "suryavirkapur/skills",
+      "commit": "c1a61d06a97858d0cee265d8ff583070347cfe87",
+      "sourceType": "github",
+      "skillPath": "skills/solidjs/SKILL.md",
+      "computedHash": "f02a678466038afa9fa48993695e6cf9c4e3014df962d48b628988f360cc1790"
+    },
+    "wxt-browser-extensions": {
+      "source": "pproenca/dot-skills",
+      "commit": "cf93c57cac89d6fc3e4194686000411567f5caf3",
+      "sourceType": "github",
+      "skillPath": "skills/.experimental/wxt-browser-extensions/SKILL.md",
+      "computedHash": "0f1bdca82075a03f8ca60bbe67a8f4eaa2ac7ecbae3bbd7b1693611217107b3f"
+    }
+  }
+}
