@@ -610,6 +610,7 @@ async function startRun(payload: RunStartPayload): Promise<void> {
     ...assistant,
     parts: plain(parts),
     status,
+    durationMs: Date.now() - assistant.createdAt,
     ...(usage ? { usage } : {}),
     error:
       status === 'error' && errorText

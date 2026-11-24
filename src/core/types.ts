@@ -71,6 +71,8 @@ export interface ChatMessage {
   providerId: string;
   runId?: string;
   createdAt: number;
+  /** Wall-clock time the reply took, set when the run settles. */
+  durationMs?: number;
 }
 
 export type ThinkingOpt = 'off' | 'low' | 'medium' | 'high';

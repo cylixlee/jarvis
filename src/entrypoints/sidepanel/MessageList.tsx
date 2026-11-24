@@ -9,9 +9,11 @@ import {
   on,
   onCleanup,
   onMount,
+  type JSX,
 } from 'solid-js';
 import {
   AlertCircle,
+  Brain,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +22,7 @@ import {
   GitBranch,
   Pencil,
   RefreshCw,
-  Wrench,
+  Sparkles,
 } from 'lucide-solid';
 import type { ChatMessage, ImagePart, PagePart, ToolPart } from '@/core/types';
 import { toolLabel, toolSummary } from '@/core/agent/meta';
@@ -33,6 +35,14 @@ import { actions, effectiveThinking, pathMessages, siblingsOf, state } from './s
 const Markdown = lazy(() =>
   import('@/ui/Markdown').then((module) => ({ default: module.Markdown })),
 );
+
+function formatDuration(ms: number): string {
+  const total = Math.max(1, Math.round(ms / 1000));
+  if (total < 60) return `${total}s`;
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
+}
 
 function textOf(message: ChatMessage): string {
   return message.parts
@@ -60,69 +70,105 @@ function ImageThumb(props: { part: ImagePart }) {
   );
 }
 
-function ToolCard(props: { part: ToolPart }) {
-  const [open, setOpen] = createSignal(false);
-  const running = () => props.part.status === 'running';
-  const failed = () => props.part.status === 'error';
+type RowState = 'running' | 'done' | 'error';
 
+/** Codex-style trace row: one muted line, expands into a left-bordered block. */
+function TraceRow(props: {
+  open: boolean;
+  state: RowState;
+  label: string;
+  detail?: string;
+  meta?: string;
+  quietDone?: boolean;
+  icon?: JSX.Element;
+  onToggle: () => void;
+  children?: JSX.Element;
+}) {
   return (
-    <div class="rounded-lg border border-[var(--border)] bg-[var(--panel)]">
+    <div>
       <button
         type="button"
-        class="flex w-full items-center gap-1.5 px-2 py-1 text-left text-[12px]"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open()}
+        class={`flex w-full items-center gap-1.5 rounded-md px-1 py-[3px] text-left text-[12px] transition-colors hover:bg-[var(--panel-2)] ${
+          props.state === 'error' ? 'text-[var(--danger)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'
+        }`}
+        aria-expanded={props.open}
+        onClick={props.onToggle}
       >
-        <span class="text-[var(--muted)]">
+        <span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
           <Show
-            when={running()}
+            when={props.state === 'running'}
             fallback={
-              <Show when={failed()} fallback={<Check size={13} class="text-[var(--accent)]" />}>
-                <AlertCircle size={13} class="text-[var(--danger)]" />
+              <Show
+                when={props.state === 'error'}
+                fallback={
+                  <Show when={props.icon} fallback={props.quietDone ? <span /> : <Check size={12} class="text-[var(--accent)]" />}>
+                    {props.icon}
+                  </Show>
+                }
+              >
+                <AlertCircle size={12} />
               </Show>
             }
           >
             <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
           </Show>
         </span>
-        <Wrench size={12} class="shrink-0 text-[var(--muted)]" />
-        <span class="shrink-0 font-medium">{toolLabel(props.part.name)}</span>
-        <span class="truncate text-[var(--muted)]">{toolSummary(props.part.args)}</span>
-        <span class="ml-auto shrink-0 text-[11px] text-[var(--muted)]">
-          <Show when={running()} fallback={
-            <Show when={failed()} fallback={
-              props.part.durationMs ? `${(props.part.durationMs / 1000).toFixed(1)}s` : ''
-            }>
-              {t('chat.toolFailed')}
-            </Show>
-          }>
-            {t('chat.toolRunning')}
-          </Show>
+        <span class="shrink-0">{props.label}</span>
+        <Show when={props.detail}>
+          <span class="truncate text-[11.5px] opacity-70">{props.detail}</span>
+        </Show>
+        <span class="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] opacity-60">
+          <Show when={props.meta}>{props.meta}</Show>
+          <ChevronRight
+            size={12}
+            class={`transition-transform duration-150 ${props.open ? 'rotate-90' : ''}`}
+          />
         </span>
-        <ChevronRight
-          size={12}
-          class={`shrink-0 text-[var(--muted)] transition-transform ${open() ? 'rotate-90' : ''}`}
-        />
       </button>
-      <Show when={open()}>
-        <div class="border-t border-[var(--border)] px-2 py-1.5 text-[11.5px] text-[var(--muted)]">
-          <div class="mb-1">
-            <span class="font-medium">{t('chat.toolArgs')}</span>
-            <pre class="selectable mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-words">
-              {JSON.stringify(props.part.args, null, 2)}
-            </pre>
-          </div>
-          <Show when={props.part.result}>
-            <div>
-              <span class="font-medium">{t('chat.toolResult')}</span>
-              <pre class="selectable mt-0.5 max-h-60 overflow-auto whitespace-pre-wrap break-words">
-                {props.part.result}
-              </pre>
-            </div>
-          </Show>
+      <Show when={props.open}>
+        <div class="mt-0.5 mb-1 ml-[6px] border-l border-[var(--border)] pb-1 pl-2.5 text-[11.5px] text-[var(--muted)]">
+          {props.children}
         </div>
       </Show>
     </div>
+  );
+}
+
+function ToolRow(props: { part: ToolPart }) {
+  const [open, setOpen] = createSignal(false);
+  const state = (): RowState => props.part.status;
+  const args = () => {
+    const entries = Object.entries(props.part.args).filter(([key]) => key !== 'pageId');
+    if (entries.length === 0) return '';
+    return JSON.stringify(Object.fromEntries(entries));
+  };
+
+  return (
+    <TraceRow
+      open={open()}
+      state={state()}
+      label={toolLabel(props.part.name)}
+      detail={toolSummary(props.part.args)}
+      meta={
+        state() === 'running'
+          ? t('chat.toolRunning')
+          : state() === 'error'
+            ? t('chat.toolFailed')
+            : props.part.durationMs
+              ? `${(props.part.durationMs / 1000).toFixed(1)}s`
+              : ''
+      }
+      onToggle={() => setOpen((value) => !value)}
+    >
+      <Show when={args()}>
+        <div class="selectable mb-1 break-all font-mono text-[11px] opacity-70">{args()}</div>
+      </Show>
+      <Show when={props.part.result}>
+        <pre class="selectable max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px]">
+          {props.part.result}
+        </pre>
+      </Show>
+    </TraceRow>
   );
 }
 
@@ -173,6 +219,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
   const [editing, setEditing] = createSignal(false);
   const [draft, setDraft] = createSignal('');
   const [showThinking, setShowThinking] = createSignal(false);
+  const [showTrace, setShowTrace] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
 
   const isUser = () => props.message.role === 'user';
@@ -186,6 +233,20 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
   const thinkingActive = () => props.streaming && Boolean(thinking()) && !text();
   const tools = () =>
     props.message.parts.filter((part): part is ToolPart => part.type === 'tool');
+  const traceFailed = () => tools().some((part) => part.status === 'error');
+  const traceDuration = () => {
+    if (props.message.durationMs) return props.message.durationMs;
+    const sum = tools().reduce((total, part) => total + (part.durationMs ?? 0), 0);
+    return sum > 0 ? sum : undefined;
+  };
+  const traceLabel = () => {
+    const duration = traceDuration();
+    return duration === undefined
+      ? t('chat.worked')
+      : t('chat.workedFor', { duration: formatDuration(duration) });
+  };
+  const finishedTrace = () =>
+    !props.streaming && (Boolean(thinking()) || tools().length > 0);
   const thinkingEnabled = () => effectiveThinking() !== 'off';
   // With reasoning on, show the thinking shell from the first frame so the wait
   // happens inside it instead of flashing a separate placeholder.
@@ -230,43 +291,46 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
         </Show>
 
         <Show when={!isUser()}>
-          <Show when={showThinkingShell()}>
-            <div
-              class="mb-1 cursor-pointer select-none rounded-lg border border-[var(--border)] bg-[var(--panel)]"
-              role="button"
-              tabindex={0}
-              aria-expanded={showThinking()}
-              onClick={() => setShowThinking((value) => !value)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' && event.key !== ' ') return;
-                event.preventDefault();
-                setShowThinking((value) => !value);
-              }}
-            >
-              <div class="flex items-center gap-1 px-2 py-1 text-[12px] text-[var(--muted)]">
-                <Show
-                  when={thinkingActive() || !thinking()}
-                  fallback={
-                    <ChevronRight
-                      size={12}
-                      class={`transition-transform ${showThinking() ? 'rotate-90' : ''}`}
-                    />
-                  }
-                >
-                  <span class="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+          <Show
+            when={finishedTrace()}
+            fallback={
+              <>
+                <Show when={showThinkingShell()}>
+                  <div class="mb-0.5">
+                    <TraceRow
+                      open={showThinking()}
+                      state={props.streaming && (!thinking() || thinkingActive()) ? 'running' : 'done'}
+                      label={t('thinking.label')}
+                      icon={<Brain size={12} />}
+                      onToggle={() => setShowThinking((value) => !value)}
+                    >
+                      <div class="selectable whitespace-pre-wrap leading-relaxed">{thinking()}</div>
+                    </TraceRow>
+                  </div>
                 </Show>
-                thinking
-              </div>
-              <Show when={showThinking() && thinking()}>
-                <div class="whitespace-pre-wrap px-2 pb-2 text-[12px] text-[var(--muted)]">
-                  {thinking()}
+                <Show when={tools().length > 0}>
+                  <div class="mb-0.5 flex flex-col">
+                    <For each={tools()}>{(part) => <ToolRow part={part} />}</For>
+                  </div>
+                </Show>
+              </>
+            }
+          >
+            <div class="mb-0.5">
+              <TraceRow
+                open={showTrace()}
+                state={traceFailed() ? 'error' : 'done'}
+                label={traceLabel()}
+                icon={<Sparkles size={12} class="text-[var(--accent)]" />}
+                onToggle={() => setShowTrace((value) => !value)}
+              >
+                <div class="flex flex-col gap-0.5">
+                  <Show when={thinking()}>
+                    <div class="selectable whitespace-pre-wrap leading-relaxed">{thinking()}</div>
+                  </Show>
+                  <For each={tools()}>{(part) => <ToolRow part={part} />}</For>
                 </div>
-              </Show>
-            </div>
-          </Show>
-          <Show when={tools().length > 0}>
-            <div class="mb-1 flex flex-col gap-1">
-              <For each={tools()}>{(part) => <ToolCard part={part} />}</For>
+              </TraceRow>
             </div>
           </Show>
           <Show when={text()}>
