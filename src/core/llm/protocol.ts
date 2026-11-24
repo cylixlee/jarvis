@@ -20,6 +20,8 @@ export interface RunStartPayload {
   modelId: string;
   systemPrompt: string;
   params: { temperature?: number; maxTokens?: number; thinking?: 'off' | 'low' | 'medium' | 'high' };
+  /** The user granted browser control for this run. */
+  browserControl?: boolean;
 }
 
 export interface RunStartedPayload {
@@ -39,6 +41,18 @@ export interface RunUsagePayload {
   input: number;
   output: number;
   cost: number;
+}
+
+export interface RunToolPayload {
+  runId: string;
+  callId: string;
+  name: string;
+  args: Record<string, unknown>;
+  status: 'running' | 'done' | 'error';
+  result?: string;
+  durationMs?: number;
+  attachmentId?: string;
+  mime?: string;
 }
 
 export interface RunDonePayload {

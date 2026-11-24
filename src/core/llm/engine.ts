@@ -1,28 +1,41 @@
 import type {
   Api,
   AssistantMessage,
-  AssistantMessageEvent,
-  Context,
   ImageContent,
   Message,
   Model,
   TextContent,
+  ToolCall,
+  ToolResultMessage,
   UserMessage,
 } from '@earendil-works/pi-ai';
-import type { ChatMessage, Conversation, ImagePart, MessageUsage, PagePart, Part } from '../types';
+import { Agent, type AgentEvent, type AgentTool } from '@earendil-works/pi-agent-core';
+import type {
+  ChatMessage,
+  Conversation,
+  ImagePart,
+  MessageUsage,
+  PagePart,
+  Part,
+  ToolPart,
+} from '../types';
 import * as repo from '../storage/repos';
 import { uid } from '../storage/db';
+import { plain } from '../plain';
 import {
   ENGINE_CHANNEL,
   PROTOCOL_VERSION,
   pageToPrompt,
   type Envelope,
   type RunStartPayload,
+  type RunToolPayload,
 } from './protocol';
 import { listModels, registry, resolveModel } from './registry';
+import { AGENT_SYSTEM_PROMPT, createBrowserTools } from '../agent/tools';
 
 interface ActiveRun {
-  controller: AbortController;
+  abort: () => void;
+  aborted: boolean;
   conversationId: string;
   messageId: string;
 }
@@ -30,6 +43,8 @@ interface ActiveRun {
 const activeRuns = new Map<string, ActiveRun>();
 let channel: BroadcastChannel | null = null;
 let started = false;
+
+const TOOL_RESULT_CHARS = 6_000;
 
 function bus(): BroadcastChannel {
   channel ??= new BroadcastChannel(ENGINE_CHANNEL);
@@ -57,13 +72,6 @@ function reply(replyTo: string, payload: unknown): void {
   } satisfies Envelope);
 }
 
-function partsOf(text: string, thinking: string): Part[] {
-  const parts: Part[] = [];
-  if (thinking.trim()) parts.push({ type: 'thinking', text: thinking });
-  if (text.trim()) parts.push({ type: 'text', text });
-  return parts;
-}
-
 function textOfContent(content: AssistantMessage['content']): string {
   return content
     .filter((block): block is TextContent => block.type === 'text')
@@ -82,13 +90,8 @@ function emptyCost() {
   return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 }
 
-function toUsage(message: AssistantMessage): MessageUsage {
-  return {
-    input: message.usage.input,
-    output: message.usage.output,
-    total: message.usage.totalTokens,
-    cost: message.usage.cost.total,
-  };
+function toUsage(input: number, output: number, cost: number): MessageUsage {
+  return { input, output, total: input + output, cost };
 }
 
 function classify(message: string): string {
@@ -129,7 +132,13 @@ async function userToApi(message: ChatMessage): Promise<UserMessage> {
 
   let content = text;
   if (page) {
-    const pageBlock = pageToPrompt({ url: page.url, title: page.title, text: page.text, truncated: page.truncated, chars: page.chars });
+    const pageBlock = pageToPrompt({
+      url: page.url,
+      title: page.title,
+      text: page.text,
+      truncated: page.truncated,
+      chars: page.chars,
+    });
     content = content ? `${pageBlock}\n\n${content}` : pageBlock;
   }
 
@@ -150,10 +159,10 @@ async function userToApi(message: ChatMessage): Promise<UserMessage> {
   return { role: 'user', content, timestamp: message.createdAt };
 }
 
-function assistantToApi(message: ChatMessage, model: Model<Api>): AssistantMessage {
+function assistantShell(content: AssistantMessage['content'], model: Model<Api>, timestamp: number): AssistantMessage {
   return {
     role: 'assistant',
-    content: [{ type: 'text', text: textOfParts(message.parts) }],
+    content,
     api: model.api,
     provider: model.provider,
     model: model.id,
@@ -166,31 +175,76 @@ function assistantToApi(message: ChatMessage, model: Model<Api>): AssistantMessa
       cost: emptyCost(),
     },
     stopReason: 'stop',
-    timestamp: message.createdAt,
+    timestamp,
   };
 }
 
-function textOfParts(parts: Part[]): string {
-  return parts
-    .filter((part): part is Extract<Part, { type: 'text' }> => part.type === 'text')
-    .map((part) => part.text)
-    .join('\n\n');
+/**
+ * Our storage keeps one assistant row per run, interleaving text, thinking and
+ * tool calls. The model needs the canonical turn shape, so the row is expanded
+ * back into assistant messages + tool results.
+ */
+async function assistantToApi(message: ChatMessage, model: Model<Api>): Promise<Message[]> {
+  const out: Message[] = [];
+  let blocks: (TextContent | { type: 'thinking'; thinking: string } | ToolCall)[] = [];
+  const partArgs = (part: ToolPart) => part.args as unknown as ToolCall['arguments'];
+
+  const flush = () => {
+    if (blocks.length === 0) return;
+    const last = blocks[blocks.length - 1];
+    out.push({
+      ...assistantShell(blocks, model, message.createdAt),
+      stopReason: last?.type === 'toolCall' ? 'toolUse' : 'stop',
+    });
+    blocks = [];
+  };
+
+  for (const part of message.parts) {
+    if (part.type === 'text') {
+      if (part.text.trim()) blocks.push({ type: 'text', text: part.text });
+    } else if (part.type === 'thinking') {
+      if (part.text.trim()) blocks.push({ type: 'thinking', thinking: part.text });
+    } else if (part.type === 'tool') {
+      blocks.push({ type: 'toolCall', id: part.callId, name: part.name, arguments: partArgs(part) });
+      flush();
+      const content: ToolResultMessage['content'] = [
+        { type: 'text', text: part.result?.trim() || part.status },
+      ];
+      if (part.attachmentId) {
+        const attachment = await repo.getAttachment(part.attachmentId);
+        if (attachment) {
+          content.push({
+            type: 'image',
+            data: await blobToBase64(attachment.blob),
+            mimeType: attachment.mime,
+          });
+        }
+      }
+      out.push({
+        role: 'toolResult',
+        toolCallId: part.callId,
+        toolName: part.name,
+        content,
+        isError: part.status === 'error',
+        timestamp: message.createdAt,
+      });
+    }
+  }
+  flush();
+  return out;
 }
 
-async function buildContext(payload: RunStartPayload, model: Model<Api>): Promise<Context> {
-  const branch = await repo.pathTo(payload.conversationId, payload.parentId);
+async function toApiMessages(branch: ChatMessage[], model: Model<Api>): Promise<Message[]> {
   const messages: Message[] = [];
   for (const message of branch) {
     if (message.status === 'pending' || message.status === 'streaming') continue;
     if (message.role === 'user') {
       messages.push(await userToApi(message));
     } else {
-      const text = textOfParts(message.parts);
-      if (!text.trim()) continue;
-      messages.push(assistantToApi(message, model));
+      messages.push(...(await assistantToApi(message, model)));
     }
   }
-  return { systemPrompt: payload.systemPrompt, messages: fitBudget(messages, payload, model) };
+  return messages;
 }
 
 /** Rough char/token estimate; pi-ai reports real overflow and we retry with this trim. */
@@ -213,6 +267,22 @@ function fitBudget(messages: Message[], payload: RunStartPayload, model: Model<A
     if (kept.length > 0 && used + length > budgetChars) break;
     used += length;
     kept.unshift(message);
+  }
+  // A tool result without its call is rejected by providers, and a transcript
+  // should start with a user message.
+  for (;;) {
+    const first = kept[0];
+    if (!first) break;
+    if (first.role === 'toolResult') {
+      kept.shift();
+      continue;
+    }
+    if (first.role === 'assistant' && first.stopReason === 'toolUse') {
+      kept.shift();
+      continue;
+    }
+    if (first.role !== 'user') kept.shift();
+    else break;
   }
   return kept;
 }
@@ -293,6 +363,46 @@ function errorMessageOf(error: unknown): string {
   return 'Request failed';
 }
 
+function base64ToBlob(data: string, mime: string): Blob {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: mime });
+}
+
+function toolResultText(result: { content?: unknown }): string {
+  const content = Array.isArray(result.content) ? result.content : [];
+  const text = content
+    .filter(
+      (block): block is { type: 'text'; text: string } =>
+        Boolean(block) && (block as { type?: string }).type === 'text',
+    )
+    .map((block) => block.text)
+    .join('\n');
+  return text.length > TOOL_RESULT_CHARS ? `${text.slice(0, TOOL_RESULT_CHARS)}\n…` : text;
+}
+
+function toolResultImage(result: { content?: unknown }): ImageContent | undefined {
+  const content = Array.isArray(result.content) ? result.content : [];
+  return content.find(
+    (block): block is ImageContent =>
+      Boolean(block) && (block as { type?: string }).type === 'image',
+  );
+}
+
+function appendPart(parts: Part[], part: Part): void {
+  parts.push(part);
+}
+
+function appendDelta(parts: Part[], channel: 'text' | 'thinking', delta: string): void {
+  const last = parts[parts.length - 1];
+  if (last && last.type === channel) {
+    parts[parts.length - 1] = { type: channel, text: last.text + delta };
+    return;
+  }
+  appendPart(parts, { type: channel, text: delta });
+}
+
 async function startRun(payload: RunStartPayload): Promise<void> {
   const conversation = await repo.getConversation(payload.conversationId);
   if (!conversation) {
@@ -313,8 +423,13 @@ async function startRun(payload: RunStartPayload): Promise<void> {
     createdAt: Date.now(),
   };
 
-  const controller = new AbortController();
-  activeRuns.set(payload.runId, { controller, conversationId: payload.conversationId, messageId: assistant.id });
+  const run: ActiveRun = {
+    abort: () => {},
+    aborted: false,
+    conversationId: payload.conversationId,
+    messageId: assistant.id,
+  };
+  activeRuns.set(payload.runId, run);
 
   await repo.putMessage(assistant);
   await repo.startRun({
@@ -335,67 +450,166 @@ async function startRun(payload: RunStartPayload): Promise<void> {
     messageId: assistant.id,
   });
 
-  let text = '';
-  let thinking = '';
-  let finalMessage: AssistantMessage | null = null;
+  const parts: Part[] = [];
   let errorText: string | null = null;
-  let aborted = false;
+  let usageInput = 0;
+  let usageOutput = 0;
+  let usageCost = 0;
   let lastFlush = 0;
+
+  const flush = async () => {
+    lastFlush = Date.now();
+    await repo.putMessage({ ...assistant, parts: plain(parts) });
+  };
 
   try {
     const model = await resolveModel(payload.config, payload.modelId);
-    const context = await buildContext(payload, model);
-    const stream = registry().streamSimple(model, context, {
-      apiKey: payload.config.apiKey,
-      ...(payload.config.headers ? { headers: payload.config.headers } : {}),
-      signal: controller.signal,
-      ...(payload.params.temperature !== undefined ? { temperature: payload.params.temperature } : {}),
-      ...(payload.params.maxTokens !== undefined ? { maxTokens: payload.params.maxTokens } : {}),
-      ...(payload.params.thinking && payload.params.thinking !== 'off' ? { reasoning: payload.params.thinking } : {}),
+    const branch = await repo.pathTo(payload.conversationId, payload.parentId);
+    const history = fitBudget(await toApiMessages(branch, model), payload, model);
+
+    const tools: AgentTool<any>[] = payload.browserControl ? createBrowserTools() : [];
+    const systemPrompt = payload.browserControl
+      ? `${payload.systemPrompt}\n\n${AGENT_SYSTEM_PROMPT}`
+      : payload.systemPrompt;
+
+    const agent = new Agent({
+      initialState: {
+        systemPrompt,
+        model,
+        thinkingLevel: payload.params.thinking && payload.params.thinking !== 'off' ? payload.params.thinking : 'off',
+        tools,
+        messages: history,
+      },
+      convertToLlm: (messages) => messages as Message[],
+      streamFn: (streamModel, context, options) =>
+        registry().streamSimple(streamModel, context, {
+          ...options,
+          apiKey: payload.config.apiKey,
+          ...(payload.config.headers ? { headers: payload.config.headers } : {}),
+          ...(payload.params.temperature !== undefined ? { temperature: payload.params.temperature } : {}),
+          ...(payload.params.maxTokens !== undefined ? { maxTokens: payload.params.maxTokens } : {}),
+        }),
     });
 
-    for await (const event of stream) {
-      if (event.type === 'text_delta') {
-        text += event.delta;
-        emit('run.delta', { runId: payload.runId, channel: 'text', delta: event.delta });
-      } else if (event.type === 'thinking_delta') {
-        thinking += event.delta;
-        emit('run.delta', { runId: payload.runId, channel: 'thinking', delta: event.delta });
-      } else if (event.type === 'done') {
-        finalMessage = event.message;
-      } else if (event.type === 'error') {
-        finalMessage = event.error;
-        errorText = event.error.errorMessage ?? 'Request failed';
-        aborted = event.reason === 'aborted';
-      }
+    run.abort = () => {
+      run.aborted = true;
+      agent.abort();
+    };
 
-      if (event.type === 'text_delta' || event.type === 'thinking_delta') {
-        const now = Date.now();
-        if (now - lastFlush > 150) {
-          lastFlush = now;
-          await repo.putMessage({ ...assistant, parts: partsOf(text, thinking) });
+    agent.subscribe(async (event: AgentEvent) => {
+      switch (event.type) {
+        case 'message_update': {
+          const update = event.assistantMessageEvent;
+          if (update.type === 'text_delta') {
+            appendDelta(parts, 'text', update.delta);
+            emit('run.delta', { runId: payload.runId, channel: 'text', delta: update.delta });
+          } else if (update.type === 'thinking_delta') {
+            appendDelta(parts, 'thinking', update.delta);
+            emit('run.delta', { runId: payload.runId, channel: 'thinking', delta: update.delta });
+          }
+          const now = Date.now();
+          if (now - lastFlush > 150) await flush();
+          break;
         }
+        case 'message_end': {
+          if (event.message.role !== 'assistant') break;
+          usageInput += event.message.usage.input;
+          usageOutput += event.message.usage.output;
+          usageCost += event.message.usage.cost.total;
+          if (event.message.errorMessage) errorText = event.message.errorMessage;
+          await flush();
+          break;
+        }
+        case 'tool_execution_start': {
+          const tool: ToolPart = {
+            type: 'tool',
+            callId: event.toolCallId,
+            name: event.toolName,
+            args: plain(event.args) as Record<string, unknown>,
+            status: 'running',
+          };
+          appendPart(parts, tool);
+          emit('run.tool', {
+            runId: payload.runId,
+            callId: tool.callId,
+            name: tool.name,
+            args: tool.args,
+            status: 'running',
+          } satisfies RunToolPayload);
+          await flush();
+          break;
+        }
+        case 'tool_execution_end': {
+          const index = parts.findIndex((part) => part.type === 'tool' && part.callId === event.toolCallId);
+          if (index < 0) break;
+          const tool = parts[index] as ToolPart;
+          const text = toolResultText(event.result);
+          let attachmentId: string | undefined;
+          let mime: string | undefined;
+          const image = toolResultImage(event.result);
+          if (image) {
+            const blob = base64ToBlob(image.data, image.mimeType);
+            attachmentId = uid();
+            mime = image.mimeType;
+            await repo.putAttachment({
+              id: attachmentId,
+              conversationId: payload.conversationId,
+              mime: image.mimeType,
+              name: `${tool.name}.png`,
+              blob,
+              createdAt: Date.now(),
+            });
+          }
+          const next: ToolPart = {
+            ...tool,
+            status: event.isError ? 'error' : 'done',
+            result: text || (event.isError ? 'Tool failed.' : 'Done.'),
+            ...(attachmentId ? { attachmentId, mime } : {}),
+            ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
+          };
+          parts[index] = next;
+          emit('run.tool', {
+            runId: payload.runId,
+            callId: next.callId,
+            name: next.name,
+            args: next.args,
+            status: next.status,
+            result: next.result,
+            ...(next.durationMs !== undefined ? { durationMs: next.durationMs } : {}),
+            ...(attachmentId ? { attachmentId, mime } : {}),
+          } satisfies RunToolPayload);
+          await flush();
+          break;
+        }
+        default:
+          break;
+      }
+    });
+
+    await agent.continue();
+
+    if (agent.state.errorMessage && !errorText) errorText = agent.state.errorMessage;
+
+    // A tool cannot survive the end of its run.
+    for (let index = 0; index < parts.length; index += 1) {
+      const part = parts[index];
+      if (part?.type === 'tool' && part.status === 'running') {
+        parts[index] = { ...part, status: 'error', result: 'Interrupted.' };
       }
     }
   } catch (error) {
-    if (controller.signal.aborted) {
-      aborted = true;
-    } else {
-      errorText = errorMessageOf(error);
-    }
+    errorText = errorMessageOf(error);
   }
 
-  const finalText = finalMessage ? textOfContent(finalMessage.content) : text;
-  const finalThinking = finalMessage ? thinkingOfContent(finalMessage.content) : thinking;
-  const usage = finalMessage && !errorText ? toUsage(finalMessage) : undefined;
-  const status = aborted ? 'aborted' : errorText ? 'error' : 'complete';
+  const status = run.aborted ? 'aborted' : errorText ? 'error' : 'complete';
   const code = errorText ? classify(errorText) : undefined;
+  const usage = usageInput + usageOutput > 0 ? toUsage(usageInput, usageOutput, usageCost) : undefined;
 
   await repo.putMessage({
     ...assistant,
-    parts: partsOf(finalText, finalThinking),
+    parts: plain(parts),
     status,
-    usage,
+    ...(usage ? { usage } : {}),
     error:
       status === 'error' && errorText
         ? { code: code ?? 'unknown', message: errorText, retryable: isRetryable(code ?? 'unknown') }
@@ -414,15 +628,26 @@ async function startRun(payload: RunStartPayload): Promise<void> {
     error: status === 'error' && errorText ? { code: code ?? 'unknown', message: errorText } : undefined,
   });
 
+  const finalText = parts
+    .filter((part): part is Extract<Part, { type: 'text' }> => part.type === 'text')
+    .map((part) => part.text)
+    .join(' ');
   const preview = (finalText || errorText || '').replace(/\s+/g, ' ').trim().slice(0, 160);
-  await repo.patchConversation(conversation.id, { preview, updatedAt: Date.now() });
-  emit('conversation.updated', { conversationId: conversation.id, preview });
+  if (preview) {
+    await repo.patchConversation(conversation.id, { preview, updatedAt: Date.now() });
+    emit('conversation.updated', { conversationId: conversation.id, preview });
+  } else {
+    await repo.patchConversation(conversation.id, { updatedAt: Date.now() });
+  }
 
   if (status === 'complete') {
     const branch = await repo.pathTo(conversation.id, payload.parentId);
     const firstUser = branch.find((message) => message.role === 'user');
     if (firstUser) {
-      const firstUserText = textOfParts(firstUser.parts);
+      const firstUserText = firstUser.parts
+        .filter((part): part is Extract<Part, { type: 'text' }> => part.type === 'text')
+        .map((part) => part.text)
+        .join('\n\n');
       // Let the title request settle in the background; never block the stream lifecycle.
       void sleep(0).then(() => maybeGenerateTitle(conversation, payload, firstUserText));
     }
@@ -430,7 +655,7 @@ async function startRun(payload: RunStartPayload): Promise<void> {
 }
 
 function abortRun(runId: string): void {
-  activeRuns.get(runId)?.controller.abort();
+  activeRuns.get(runId)?.abort();
 }
 
 async function handleModelsList(envelope: Envelope): Promise<void> {

@@ -176,6 +176,15 @@ body {
   border-radius: 0.5rem;
 }
 
+.tool-toggle-on {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.tool-toggle-on:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
 .input {
   width: 100%;
   border: 1px solid var(--border);

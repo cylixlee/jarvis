@@ -11,6 +11,7 @@ import {
   onMount,
 } from 'solid-js';
 import {
+  AlertCircle,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -19,8 +20,10 @@ import {
   GitBranch,
   Pencil,
   RefreshCw,
+  Wrench,
 } from 'lucide-solid';
-import type { ChatMessage, ImagePart, PagePart } from '@/core/types';
+import type { ChatMessage, ImagePart, PagePart, ToolPart } from '@/core/types';
+import { toolLabel, toolSummary } from '@/core/agent/meta';
 import { getAttachment } from '@/core/storage/repos';
 import { formatNumber, t } from '@/i18n';
 import { actions, effectiveThinking, pathMessages, siblingsOf, state } from './store';
@@ -54,6 +57,72 @@ function ImageThumb(props: { part: ImagePart }) {
         class="max-h-40 rounded-lg border border-[var(--border)]"
       />
     </Show>
+  );
+}
+
+function ToolCard(props: { part: ToolPart }) {
+  const [open, setOpen] = createSignal(false);
+  const running = () => props.part.status === 'running';
+  const failed = () => props.part.status === 'error';
+
+  return (
+    <div class="rounded-lg border border-[var(--border)] bg-[var(--panel)]">
+      <button
+        type="button"
+        class="flex w-full items-center gap-1.5 px-2 py-1 text-left text-[12px]"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open()}
+      >
+        <span class="text-[var(--muted)]">
+          <Show
+            when={running()}
+            fallback={
+              <Show when={failed()} fallback={<Check size={13} class="text-[var(--accent)]" />}>
+                <AlertCircle size={13} class="text-[var(--danger)]" />
+              </Show>
+            }
+          >
+            <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+          </Show>
+        </span>
+        <Wrench size={12} class="shrink-0 text-[var(--muted)]" />
+        <span class="shrink-0 font-medium">{toolLabel(props.part.name)}</span>
+        <span class="truncate text-[var(--muted)]">{toolSummary(props.part.args)}</span>
+        <span class="ml-auto shrink-0 text-[11px] text-[var(--muted)]">
+          <Show when={running()} fallback={
+            <Show when={failed()} fallback={
+              props.part.durationMs ? `${(props.part.durationMs / 1000).toFixed(1)}s` : ''
+            }>
+              {t('chat.toolFailed')}
+            </Show>
+          }>
+            {t('chat.toolRunning')}
+          </Show>
+        </span>
+        <ChevronRight
+          size={12}
+          class={`shrink-0 text-[var(--muted)] transition-transform ${open() ? 'rotate-90' : ''}`}
+        />
+      </button>
+      <Show when={open()}>
+        <div class="border-t border-[var(--border)] px-2 py-1.5 text-[11.5px] text-[var(--muted)]">
+          <div class="mb-1">
+            <span class="font-medium">{t('chat.toolArgs')}</span>
+            <pre class="selectable mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-words">
+              {JSON.stringify(props.part.args, null, 2)}
+            </pre>
+          </div>
+          <Show when={props.part.result}>
+            <div>
+              <span class="font-medium">{t('chat.toolResult')}</span>
+              <pre class="selectable mt-0.5 max-h-60 overflow-auto whitespace-pre-wrap break-words">
+                {props.part.result}
+              </pre>
+            </div>
+          </Show>
+        </div>
+      </Show>
+    </div>
   );
 }
 
@@ -115,6 +184,8 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
       .join('');
   // Reasoning is "active" only while it is the last thing being produced.
   const thinkingActive = () => props.streaming && Boolean(thinking()) && !text();
+  const tools = () =>
+    props.message.parts.filter((part): part is ToolPart => part.type === 'tool');
   const thinkingEnabled = () => effectiveThinking() !== 'off';
   // With reasoning on, show the thinking shell from the first frame so the wait
   // happens inside it instead of flashing a separate placeholder.
@@ -193,6 +264,11 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
               </Show>
             </div>
           </Show>
+          <Show when={tools().length > 0}>
+            <div class="mb-1 flex flex-col gap-1">
+              <For each={tools()}>{(part) => <ToolCard part={part} />}</For>
+            </div>
+          </Show>
           <Show when={text()}>
             <Suspense
               fallback={<div class="whitespace-pre-wrap break-words text-[13.5px]">{text()}</div>}
@@ -200,7 +276,7 @@ function MessageItem(props: { message: ChatMessage; streaming: boolean }) {
               <Markdown content={text()} final={!props.streaming} />
             </Suspense>
           </Show>
-          <Show when={props.streaming && !text() && !showThinkingShell()}>
+          <Show when={props.streaming && !text() && !showThinkingShell() && tools().length === 0}>
             <div class="flex items-center py-1.5 text-[var(--muted)]">
               <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
             </div>

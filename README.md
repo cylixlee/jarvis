@@ -10,6 +10,7 @@ A Bring-Your-Own-Key AI sidebar that fully belongs to you. No account, no backen
 - **BYOK.** Bring keys for OpenAI, Anthropic, DeepSeek, Z.AI, OpenRouter, or any OpenAI/Anthropic-compatible endpoint (Ollama, vLLM, LM Studio, one-api, …).
 - **Page context.** Attach the current page (Readability → Markdown) as context, with a one-click chip to remove it and a per-site opt-out.
 - **Selection actions.** Select text on a page and use it from the sidebar: explain, translate, rewrite, summarize — all template-editable.
+- **Browser control (opt-in).** Toggle the pointer button in the composer and Jarvis can drive every tab: snapshot the page, click, fill fields, press keys, scroll, open/close/switch tabs, navigate, and look at screenshots. Off by default; once you switch it on, every action is allowed without further prompts.
 - **Streaming that survives.** Replies run in an offscreen document, so closing the sidebar does not kill them.
 - **Local-first history.** Conversations, messages and images live in IndexedDB in your browser profile.
 - **Branches.** Regenerate, edit an earlier message, or branch a conversation from any message.
@@ -48,7 +49,7 @@ pnpm zip            # → .output/jarvis-<version>-chrome.zip
 | `sidePanel` | The whole UI. |
 | `storage`, `unlimitedStorage` | Settings, provider configs, chat history. |
 | `offscreen` | Long-lived streaming outside the service worker lifecycle. |
-| `tabs`, `scripting`, `<all_urls>` | Read the current page's text and take a screenshot when you ask for it. |
+| `tabs`, `scripting`, `<all_urls>` | Read the current page's text, take screenshots, and (when you enable browser control) click, type and navigate. |
 | `contextMenus` | “Open Jarvis” from the page context menu. |
 
 Jarvis makes no requests except to the providers **you** configure. There is no telemetry and no remote config.

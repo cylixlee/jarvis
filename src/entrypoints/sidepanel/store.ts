@@ -13,7 +13,7 @@ import * as repo from '@/core/storage/repos';
 import { uid } from '@/core/storage/db';
 import { loadSettings, saveSettings } from '@/core/storage/settings';
 import { loadProviders, saveProviders } from '@/core/storage/providers';
-import type { Envelope, ModelInfo, RunDeltaPayload, RunStartedPayload } from '@/core/llm/protocol';
+import type { Envelope, ModelInfo, RunDeltaPayload, RunStartedPayload, RunToolPayload } from '@/core/llm/protocol';
 import { applyLocale, t } from '@/i18n';
 import { engineClient } from './engineClient';
 import { connectPage, htmlToMarkdown } from './pageContext';
@@ -104,6 +104,7 @@ function awaitPlaceholderSettings(): Settings {
     thinkingDefault: 'off',
     showUsage: true,
     onboardingDone: false,
+    browserControl: false,
   };
 }
 
@@ -214,12 +215,45 @@ function appendDelta(payload: RunDeltaPayload): void {
   const current = state.allMessages[index];
   if (!current) return;
   const parts: Part[] = [...current.parts];
-  const lastIndex = parts.findLastIndex((part) => part.type === payload.channel);
-  const previous = lastIndex >= 0 ? parts[lastIndex] : undefined;
-  if (previous && (previous.type === 'text' || previous.type === 'thinking')) {
-    parts[lastIndex] = { type: previous.type, text: previous.text + payload.delta };
+  const last = parts[parts.length - 1];
+  if (last && last.type === payload.channel) {
+    parts[parts.length - 1] = { type: payload.channel, text: last.text + payload.delta };
   } else {
     parts.push({ type: payload.channel, text: payload.delta });
+  }
+  setState('allMessages', index, 'parts', parts);
+}
+
+function applyToolEvent(payload: RunToolPayload): void {
+  const index = state.allMessages.findIndex((message) => message.id === state.streaming?.messageId);
+  if (index < 0) return;
+  const current = state.allMessages[index];
+  if (!current) return;
+  const parts: Part[] = [...current.parts];
+  const partIndex = parts.findIndex(
+    (part) => part.type === 'tool' && part.callId === payload.callId,
+  );
+
+  if (partIndex < 0) {
+    if (payload.status !== 'running') return;
+    parts.push({
+      type: 'tool',
+      callId: payload.callId,
+      name: payload.name,
+      args: payload.args,
+      status: 'running',
+    });
+  } else {
+    const existing = parts[partIndex];
+    if (!existing || existing.type !== 'tool') return;
+    parts[partIndex] = {
+      ...existing,
+      status: payload.status,
+      result: payload.result ?? existing.result,
+      durationMs: payload.durationMs ?? existing.durationMs,
+      attachmentId: payload.attachmentId ?? existing.attachmentId,
+      mime: payload.mime ?? existing.mime,
+    };
   }
   setState('allMessages', index, 'parts', parts);
 }
@@ -234,6 +268,9 @@ function handleEngineEvent(envelope: Envelope): void {
     }
     case 'run.delta':
       appendDelta(envelope.payload as RunDeltaPayload);
+      break;
+    case 'run.tool':
+      applyToolEvent(envelope.payload as RunToolPayload);
       break;
     case 'run.done':
       setState({ streaming: null, pending: false });
@@ -569,6 +606,7 @@ export const actions = {
       modelId,
       systemPrompt: conversation.systemPrompt?.trim() || state.settings.defaultSystemPrompt,
       params: { ...conversation.params, thinking: conversation.params.thinking ?? state.settings.thinkingDefault },
+      browserControl: state.settings.browserControl,
     });
 
     setTimeout(() => {
@@ -711,6 +749,12 @@ export const actions = {
 
   detachPage(): void {
     setState({ page: null, pageSuspended: true });
+  },
+
+  async toggleBrowserControl(): Promise<void> {
+    const next = !state.settings.browserControl;
+    await actions.saveSettings({ ...state.settings, browserControl: next });
+    actions.setToast(next ? t('chat.browserControlOn') : t('chat.browserControlOff'));
   },
 
   attachPage(): void {

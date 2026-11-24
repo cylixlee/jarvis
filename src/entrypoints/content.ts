@@ -3,6 +3,17 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { Readability } from '@mozilla/readability';
 import { loadSettings } from '@/core/storage/settings';
 import { headClip, type ContentMessage, type PageCommand } from '@/core/page-bridge';
+import {
+  runClick,
+  runFill,
+  runHover,
+  runPressKey,
+  runScroll,
+  runSnapshot,
+  runWaitFor,
+} from '@/core/agent/page-tools';
+
+const MAX_TOOL_TEXT_CHARS = 30_000;
 
 const MAX_HTML_CHARS = 400_000;
 const MAX_SELECTION_CHARS = 8_000;
@@ -64,11 +75,56 @@ function hostBlocked(blocklist: string[]): boolean {
   });
 }
 
+async function runTool(cmd: string, args: Record<string, unknown>): Promise<string> {
+  switch (cmd) {
+    case 'take_snapshot':
+      return runSnapshot();
+    case 'get_page_text': {
+      const extracted = extractArticle();
+      const clipped = headClip(extracted.text.trim(), MAX_TOOL_TEXT_CHARS);
+      return `${extracted.title}\n${location.href}\n\n${clipped.text}${
+        clipped.truncated ? '\n\n(text truncated)' : ''
+      }`;
+    }
+    case 'click':
+      return runClick(String(args.ref ?? ''));
+    case 'fill':
+      return runFill(String(args.ref ?? ''), String(args.value ?? ''));
+    case 'press_key':
+      return runPressKey(String(args.key ?? ''));
+    case 'hover':
+      return runHover(String(args.ref ?? ''));
+    case 'scroll':
+      return runScroll(String(args.direction ?? 'down'), Number(args.amount) || undefined);
+    case 'wait_for':
+      return runWaitFor(
+        typeof args.text === 'string' ? args.text : undefined,
+        Number(args.ms) || undefined,
+      );
+    default:
+      throw new Error(`Unknown tool ${cmd}`);
+  }
+}
+
 export default defineContentScript({
   matches: ['<all_urls>'],
   runAt: 'document_idle',
   allFrames: false,
   main() {
+    browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      const payload = message as { type?: string; cmd?: string; args?: Record<string, unknown> } | undefined;
+      if (payload?.type !== 'jarvis:tool' || !payload.cmd) return;
+      runTool(payload.cmd, payload.args ?? {}).then(
+        (text) => sendResponse({ ok: true, text }),
+        (error: unknown) =>
+          sendResponse({
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+      );
+      return true;
+    });
+
     browser.runtime.onConnect.addListener((port) => {
       if (port.name !== 'jarvis:page') return;
 

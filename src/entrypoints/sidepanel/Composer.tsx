@@ -1,5 +1,5 @@
 import { For, Show, createEffect } from 'solid-js';
-import { Camera, FileText, ImagePlus, X } from 'lucide-solid';
+import { Camera, FileText, ImagePlus, MousePointer2, X } from 'lucide-solid';
 import { selectionActionLabel } from '@/core/selection';
 import { actions, enabledProviders, state } from './store';
 import { ModelPicker } from './ModelPicker';
@@ -56,6 +56,21 @@ export function Composer() {
         </Show>
 
         <div class="flex flex-wrap items-center gap-1">
+          <Show when={state.settings.browserControl}>
+            <span class="chip text-[var(--accent)]">
+              <MousePointer2 size={12} />
+              <span>{t('chat.browserControl')}</span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon p-0 text-[11px]"
+                title={t('chat.browserControlOff')}
+                onClick={() => void actions.toggleBrowserControl()}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          </Show>
+
           <Show when={state.page}>
             <span class="chip">
               <FileText size={12} />
@@ -181,6 +196,17 @@ export function Composer() {
               onClick={() => void actions.captureScreenshot()}
             >
               <Camera size={15} />
+            </button>
+            <button
+              type="button"
+              class={`btn btn-ghost btn-icon ${
+                state.settings.browserControl ? 'tool-toggle-on' : ''
+              }`}
+              title={t('chat.browserControlHint')}
+              aria-pressed={state.settings.browserControl}
+              onClick={() => void actions.toggleBrowserControl()}
+            >
+              <MousePointer2 size={15} />
             </button>
           </div>
 

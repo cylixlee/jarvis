@@ -10,6 +10,7 @@
 - **自带 Key（BYOK）。** 支持 OpenAI、Anthropic、DeepSeek、Z.AI、OpenRouter，以及任意 OpenAI / Anthropic 兼容端点（Ollama、vLLM、LM Studio、one-api…）。
 - **页面上下文。** 一键把当前页面（Readability → Markdown）作为上下文，chip 可随时移除，可按站点禁用。
 - **选区动作。** 在页面上选中文字后，在侧栏里解释 / 翻译 / 改写 / 总结，模板可自定义。
+- **浏览器操控（可选）。** 打开输入框里的指针按钮后，Jarvis 可以操作所有标签页：快照页面、点击、填写、按键、滚动、开关/切换标签页、导航，并能看截图。默认关闭；一旦你打开它，后续操作不再逐条询问。
 - **流式不中断。** 请求跑在 offscreen document 里，关闭侧栏不会打断回复。
 - **历史只在本机。** 会话、消息、图片都存在浏览器 profile 的 IndexedDB 中。
 - **分支。** 重新生成、编辑早前消息、从任意消息分出新的对话分支。
@@ -48,7 +49,7 @@ pnpm zip            # → .output/jarvis-<version>-chrome.zip
 | `sidePanel` | 承载全部 UI。 |
 | `storage`、`unlimitedStorage` | 设置、服务商配置、会话历史。 |
 | `offscreen` | 让流式请求脱离 service worker 生命周期。 |
-| `tabs`、`scripting`、`<all_urls>` | 在你主动附加页面时读取正文、截取页面截图。 |
+| `tabs`、`scripting`、`<all_urls>` | 在你主动附加页面时读取正文、截取页面截图；开启浏览器操控后用于点击、输入和导航。 |
 | `contextMenus` | 右键菜单「Open Jarvis」。 |
 
 除了**你自己配置的服务商**，Jarvis 不会向任何地方发请求。没有遥测，没有远程配置。

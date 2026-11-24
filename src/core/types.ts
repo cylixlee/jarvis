@@ -29,7 +29,21 @@ export interface ImagePart {
   name?: string;
 }
 
-export type Part = TextPart | ThinkingPart | PagePart | ImagePart;
+/** A browser tool call performed by the agent during a reply. */
+export interface ToolPart {
+  type: 'tool';
+  callId: string;
+  name: string;
+  args: Record<string, unknown>;
+  status: 'running' | 'done' | 'error';
+  result?: string;
+  durationMs?: number;
+  /** Screenshot output, stored as an attachment. */
+  attachmentId?: string;
+  mime?: string;
+}
+
+export type Part = TextPart | ThinkingPart | PagePart | ImagePart | ToolPart;
 
 export interface MessageUsage {
   input: number;
@@ -168,6 +182,8 @@ export interface Settings {
   thinkingDefault: ThinkingOpt;
   showUsage: boolean;
   onboardingDone: boolean;
+  /** The user granted Jarvis control over every tab. */
+  browserControl: boolean;
 }
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -194,4 +210,5 @@ export const DEFAULT_SETTINGS: Settings = {
   thinkingDefault: 'off',
   showUsage: true,
   onboardingDone: false,
+  browserControl: false,
 };
