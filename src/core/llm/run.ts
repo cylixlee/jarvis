@@ -38,12 +38,19 @@ function appendDelta(parts: Part[], channel: 'text' | 'thinking', delta: string)
   appendPart(parts, { type: channel, text: delta });
 }
 
-/** Text the user actually saw, used for the conversation preview. */
+/** Text the user actually saw as the answer, used for the conversation preview. */
 function finalTextOf(parts: Part[]): string {
-  return parts
-    .filter((part): part is Extract<Part, { type: 'text' }> => part.type === 'text')
-    .map((part) => part.text)
-    .join(' ');
+  const joinText = (slice: Part[]) =>
+    slice
+      .filter((part): part is Extract<Part, { type: 'text' }> => part.type === 'text')
+      .map((part) => part.text)
+      .join(' ');
+  let lastTool = -1;
+  for (let index = 0; index < parts.length; index += 1) {
+    if (parts[index]?.type === 'tool') lastTool = index;
+  }
+  // Narration around tool calls is the model's scratchpad, not the answer.
+  return joinText(parts.slice(lastTool + 1)) || joinText(parts);
 }
 
 export async function startRun(payload: RunStartPayload): Promise<void> {

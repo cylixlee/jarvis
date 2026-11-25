@@ -12,17 +12,21 @@ import {
 import type { ChatMessage, ToolPart } from '@/core/types';
 import { toolLabel, toolSummary } from '@/core/agent/meta';
 import { formatNumber, t } from '@/i18n';
+import { createPresence } from '@/ui/usePresence';
 import { actions, siblingsOf, state } from './store';
 import { ImageThumb, PageChip } from './MessageParts';
 import { ToolRow } from './ToolRow';
 import { TraceRow } from './TraceRow';
-import { formatDuration, textOf } from './messageText';
+import { answerOf, formatDuration, lastToolIndex, textOf } from './messageText';
 
 // Markdown + highlighting + KaTeX CSS are the heaviest part of the UI; keep
 // them out of the panel's first paint.
 const Markdown = lazy(() =>
   import('@/ui/Markdown').then((module) => ({ default: module.Markdown })),
 );
+
+/** One row inside the collapsed trace: a tool call, or the text introducing it. */
+type TraceItem = { kind: 'tool'; part: ToolPart } | { kind: 'narration'; text: string };
 
 function SiblingSwitch(props: { message: ChatMessage }) {
   const siblings = () => siblingsOf(props.message);
@@ -60,14 +64,28 @@ export function MessageItem(props: { message: ChatMessage; streaming: boolean })
 
   const isUser = () => props.message.role === 'user';
   const text = () => textOf(props.message);
+  const answer = () => answerOf(props.message);
   const thinking = () =>
     props.message.parts
       .filter((part) => part.type === 'thinking')
       .map((part) => (part.type === 'thinking' ? part.text : ''))
       .join('');
-  // Reasoning is "active" only while it is the last thing being produced.
   const tools = () =>
     props.message.parts.filter((part): part is ToolPart => part.type === 'tool');
+  // Everything the model wrote before its last tool call, in original order next
+  // to the tool rows, so the trace reads like the run actually happened.
+  const traceItems = (): TraceItem[] => {
+    const lastTool = lastToolIndex(props.message);
+    const items: TraceItem[] = [];
+    props.message.parts.forEach((part, index) => {
+      if (part.type === 'tool') {
+        items.push({ kind: 'tool', part });
+      } else if (part.type === 'text' && index < lastTool && part.text.trim()) {
+        items.push({ kind: 'narration', text: part.text });
+      }
+    });
+    return items;
+  };
   const traceFailed = () => tools().some((part) => part.status === 'error');
   const traceDuration = () => {
     if (props.message.durationMs) return props.message.durationMs;
@@ -86,13 +104,13 @@ export function MessageItem(props: { message: ChatMessage; streaming: boolean })
   const activity = (): { label: string; detail: string } => {
     if (!props.streaming) return { label: traceLabel(), detail: '' };
     // Once the answer starts streaming, never flash a stale tool summary.
-    if (text()) return { label: t('chat.answering'), detail: '' };
+    if (answer()) return { label: t('chat.answering'), detail: '' };
     const running = runningTool();
     if (running) return { label: toolLabel(running.name), detail: toolSummary(running.args) };
     if (lastPartType() === 'thinking') return { label: t('thinking.label'), detail: '' };
     return { label: t('chat.working'), detail: '' };
   };
-  const finishedTrace = () => Boolean(thinking()) || tools().length > 0;
+  const finishedTrace = () => Boolean(thinking()) || traceItems().length > 0;
 
   // Rapid tool calls would otherwise flicker the summary. Show a label only
   // after it has been stable for a beat; final/answering states switch at once.
@@ -117,8 +135,30 @@ export function MessageItem(props: { message: ChatMessage; streaming: boolean })
     setEditing(true);
   };
 
+  // Text that turns out to be narration leaves the body the moment a tool call
+  // starts, but a short tool call should not blink it away: wait the same beat
+  // the trace label uses before fading, and reopen at once when text returns.
+  const [answerOpen, setAnswerOpen] = createSignal(answer().length > 0);
+  let answerHideTimer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    const live = answer().length > 0;
+    clearTimeout(answerHideTimer);
+    if (live) {
+      setAnswerOpen(true);
+      return;
+    }
+    answerHideTimer = setTimeout(() => setAnswerOpen(false), 500);
+  });
+  onCleanup(() => clearTimeout(answerHideTimer));
+  const answerPresence = createPresence(answerOpen);
+  const [shownAnswer, setShownAnswer] = createSignal(answer());
+  createEffect(() => {
+    const current = answer();
+    if (current) setShownAnswer(current);
+  });
+
   const copy = async () => {
-    await navigator.clipboard.writeText(text());
+    await navigator.clipboard.writeText(answer() || text());
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -165,17 +205,31 @@ export function MessageItem(props: { message: ChatMessage; streaming: boolean })
                   <Show when={thinking()}>
                     <div class="selectable whitespace-pre-wrap leading-relaxed">{thinking()}</div>
                   </Show>
-                  <For each={tools()}>{(part) => <ToolRow part={part} />}</For>
+                  <For each={traceItems()}>
+                    {(item) =>
+                      item.kind === 'tool' ? (
+                        <ToolRow part={item.part} />
+                      ) : (
+                        <div class="selectable whitespace-pre-wrap leading-relaxed opacity-80">
+                          {item.text}
+                        </div>
+                      )
+                    }
+                  </For>
                 </div>
               </TraceRow>
             </div>
           </Show>
-          <Show when={text()}>
-            <Suspense
-              fallback={<div class="whitespace-pre-wrap break-words text-[13.5px]">{text()}</div>}
-            >
-              <Markdown content={text()} final={!props.streaming} />
-            </Suspense>
+          <Show when={answerPresence.mounted()}>
+            <div class={answerPresence.closing() ? 'ui-fade-out' : ''}>
+              <Suspense
+                fallback={
+                  <div class="whitespace-pre-wrap break-words text-[13.5px]">{shownAnswer()}</div>
+                }
+              >
+                <Markdown content={shownAnswer()} final={!props.streaming} />
+              </Suspense>
+            </div>
           </Show>
         </Show>
       </div>
