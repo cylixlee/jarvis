@@ -15,8 +15,11 @@ All source lives under `src/` (`wxt.config.ts` sets `srcDir: 'src'`). Every path
 ```
 src/entrypoints/background.ts        service worker: tabs, scripting, screenshot, tool dispatch
 src/entrypoints/offscreen/           offscreen document; main.ts is 3 lines, everything else is in core/llm/
-src/entrypoints/sidepanel/           the whole UI
-src/entrypoints/sidepanel/store/     the single UI store, split by concern (state, selectors, sync, models, engine-events, page, actions)
+src/entrypoints/sidepanel/           the UI
+  store/                             the single UI store: state, selectors, sync, models, engine-events, page, actions
+  MessageList/MessageItem/           chat view; TraceRow.tsx + ToolRow.tsx are the collapsible trace
+  SettingsView/ProviderEditor/       settings, split per tab (ProvidersTab, GeneralTab, AboutTab)
+  Composer.tsx, Drawer.tsx, ModelPicker.tsx, pageContext.ts, providerProbe.ts, engineClient.ts
 src/entrypoints/content.ts           content script: page extraction port + page tools
 src/core/types.ts                    every shared type; the data model
 src/core/llm/                        protocol.ts (wire format), registry.ts (pi-ai), engine.ts (command router), run.ts (the run loop), history.ts + budget.ts (context), title.ts, bus.ts, errors.ts, media.ts
@@ -27,7 +30,7 @@ src/i18n/                            t() + en / zh-CN catalogs
 src/styles/app.css                   theme CSS variables + Tailwind
 ```
 
-Hotspots, i.e. where you will spend your time: `sidepanel/store/actions.ts` (~480 lines: every user-initiated mutation), `core/llm/run.ts` (~305: the whole streaming/tool lifecycle), `sidepanel/MessageList.tsx` (~540), `sidepanel/SettingsView.tsx` (~480). Nothing else exceeds ~450 lines.
+Hotspots, i.e. where you will spend your time: `sidepanel/store/actions.ts` (~490 lines: every user-initiated mutation), then the browser-control cluster in `core/agent/` (`page-snapshot.ts` ~440, `tools.ts` ~420, `actions.ts` ~390, `page-actions.ts` ~350), then `core/llm/run.ts` (~305). Nothing exceeds ~500 lines; `src/styles/app.css` (~610) is the largest file overall and is the one place where a split would only hurt.
 
 ## Commands
 
@@ -181,7 +184,7 @@ Each piece of module-level mutable state (`initialised`, `leaveGuard`/`pendingLe
 - Icons are `lucide-solid` only. No emoji, no Unicode glyphs as icons.
 - No native `<select>`, `confirm()` or alerts; use the in-house `Dropdown`, `ModelPicker`, `ConfirmButton`.
 - General settings apply immediately (debounced inputs). Provider editor has an explicit Save and a leave guard that prompts before discarding edits.
-- Assistant trace UI: thinking and tool calls are one collapsible row. While streaming, the row shows the current activity (`Tool name + args`, `Thinking`, `Answering…`); when done it becomes `Worked for 42s`. Label changes are debounced 500ms and fade; terminal states switch immediately. Reuse `TraceRow` instead of inventing new folds.
+- Assistant trace UI: thinking and tool calls are one collapsible row (`src/entrypoints/sidepanel/TraceRow.tsx`). While streaming, the row shows the current activity (`Tool name + args`, `Thinking`, `Answering…`); when done it becomes `Worked for 42s`. Label changes are debounced 500ms and fade; terminal states switch immediately. Reuse `TraceRow` instead of inventing new folds.
 - Markdown/highlight/KaTeX are lazy-loaded (`src/ui/Markdown.tsx`) to keep first paint small. Keep new heavy dependencies out of the initial bundle.
 - CSS variables for theme colors live in `src/styles/app.css` (`--accent`, `--muted`, `--border`, `--panel`, `--danger`, ...). Use them, not hard-coded colors.
 - Every visible string goes through `t('key')`; `en` and `zh-CN` catalogs are both typed `Record<MsgKey, string>`, so adding a key to one without the other is a type error. `MsgKey` is derived from the English catalog. Manifest-level strings live separately in `public/_locales/`.
