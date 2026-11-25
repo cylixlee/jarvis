@@ -1,10 +1,8 @@
 import { browser } from 'wxt/browser';
-import { createStore } from 'solid-js/store';
 import type {
   ChatMessage,
   Conversation,
   Part,
-  PageContext,
   ProviderConfig,
   Settings,
   ThinkingOpt,
@@ -13,339 +11,29 @@ import * as repo from '@/core/storage/repos';
 import { uid } from '@/core/storage/db';
 import { loadSettings, saveSettings } from '@/core/storage/settings';
 import { loadProviders, saveProviders } from '@/core/storage/providers';
-import type { Envelope, ModelInfo, RunDeltaPayload, RunStartedPayload, RunToolPayload } from '@/core/llm/protocol';
 import { applyLocale, t } from '@/i18n';
-import { engineClient } from './engineClient';
-import { connectPage, htmlToMarkdown } from './pageContext';
-
-export interface PendingImage {
-  id: string;
-  mime: string;
-  name?: string;
-  blob: Blob;
-}
-
-export type SettingsTab = 'general' | 'providers' | 'about';
-
-interface State {
-  ready: boolean;
-  view: 'chat' | 'settings';
-  settingsTab: SettingsTab;
-  drawer: boolean;
-  editingProviderId: string | null;
-  settings: Settings;
-  providers: ProviderConfig[];
-  models: Record<string, ModelInfo[]>;
-  conversations: Conversation[];
-  allMessages: ChatMessage[];
-  activeId: string | null;
-  activeConfigId: string;
-  activeModelId: string;
-  streaming: { runId: string; messageId: string } | null;
-  pending: boolean;
-  error: string;
-  toast: string;
-  draft: string;
-  page: PageContext | null;
-  pageInfo: { url: string; title: string } | null;
-  pageSupported: boolean;
-  pageSuspended: boolean;
-  selection: string;
-  images: PendingImage[];
-  leavePrompt: boolean;
-}
-
-export const [state, setState] = createStore<State>({
-  ready: false,
-  view: 'chat',
-  settingsTab: 'general',
-  drawer: false,
-  editingProviderId: null,
-  settings: awaitPlaceholderSettings(),
-  providers: [],
-  models: {},
-  conversations: [],
-  allMessages: [],
-  activeId: null,
-  activeConfigId: '',
-  activeModelId: '',
-  streaming: null,
-  pending: false,
-  error: '',
-  toast: '',
-  draft: '',
-  page: null,
-  pageInfo: null,
-  pageSupported: false,
-  pageSuspended: false,
-  selection: '',
-  images: [],
-  leavePrompt: false,
-});
+import { engineClient } from '../engineClient';
+import { handleEngineEvent } from './engine-events';
+import { pickDefaultModel, refreshModels } from './models';
+import { commitPageChange, connectPageBridge } from './page';
+import { activeConfig, activeConversation } from './selectors';
+import {
+  applyTheme,
+  setState,
+  state,
+  type PendingImage,
+  type SettingsTab,
+  type State,
+} from './state';
+import { patchLocalConversation, refreshConversations, reloadMessages } from './sync';
 
 /** Registered by the provider editor: returns true when leaving is safe. */
 let leaveGuard: (() => boolean) | null = null;
 let pendingLeave: (() => void) | null = null;
+let initialised = false;
 
 export function setLeaveGuard(guard: (() => boolean) | null): void {
   leaveGuard = guard;
-}
-
-// Settings are async-loaded; a synchronous placeholder keeps the store typed.
-function awaitPlaceholderSettings(): Settings {
-  return {
-    schemaVersion: 1,
-    locale: 'auto',
-    theme: 'auto',
-    defaultSystemPrompt: '',
-    sendKey: 'enter',
-    pageContext: { enabled: true, autoAttach: true, maxChars: 30000, blocklist: [] },
-    selectionActions: [],
-    thinkingDefault: 'off',
-    showUsage: true,
-    onboardingDone: false,
-    browserControl: false,
-  };
-}
-
-export function activeConversation(): Conversation | undefined {
-  return state.conversations.find((conversation) => conversation.id === state.activeId);
-}
-
-export function pathMessages(): ChatMessage[] {
-  const leaf = activeConversation()?.activeLeafId;
-  if (!leaf) return [];
-  const byId = new Map(state.allMessages.map((message) => [message.id, message]));
-  const branch: ChatMessage[] = [];
-  const seen = new Set<string>();
-  let cursor = byId.get(leaf);
-  while (cursor && !seen.has(cursor.id)) {
-    seen.add(cursor.id);
-    branch.push(cursor);
-    cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
-  }
-  return branch.reverse();
-}
-
-export function siblingsOf(message: ChatMessage): ChatMessage[] {
-  return state.allMessages
-    .filter((candidate) => candidate.parentId === message.parentId)
-    .sort((a, b) => a.createdAt - b.createdAt);
-}
-
-export function activeConfig(): ProviderConfig | undefined {
-  return state.providers.find((provider) => provider.id === state.activeConfigId);
-}
-
-export function effectiveThinking(): ThinkingOpt {
-  return activeConversation()?.params.thinking ?? state.settings.thinkingDefault;
-}
-
-export function enabledProviders(): ProviderConfig[] {
-  return state.providers.filter((provider) => provider.enabled);
-}
-
-export function modelsFor(configId: string): ModelInfo[] {
-  return state.models[configId] ?? [];
-}
-
-function applyTheme(theme: Settings['theme']): void {
-  const root = document.documentElement;
-  if (theme === 'auto') delete root.dataset.theme;
-  else root.dataset.theme = theme;
-}
-
-function patchLocalConversation(id: string, patch: Partial<Conversation>): void {
-  const index = state.conversations.findIndex((conversation) => conversation.id === id);
-  if (index < 0) return;
-  setState('conversations', index, patch);
-}
-
-async function refreshConversations(): Promise<void> {
-  setState('conversations', await repo.listConversations());
-}
-
-async function reloadMessages(conversationId: string): Promise<void> {
-  if (state.activeId !== conversationId) return;
-  const messages = await repo.listMessages(conversationId);
-  setState('allMessages', messages);
-  const streamingMessage = messages.find((message) => message.status === 'streaming');
-  if (streamingMessage) {
-    setState('streaming', {
-      runId: streamingMessage.runId ?? '',
-      messageId: streamingMessage.id,
-    });
-  }
-}
-
-function pickDefaultModel(): void {
-  const preferred = state.providers.find((provider) => provider.id === state.settings.defaultProviderConfigId);
-  const config = preferred?.enabled ? preferred : enabledProviders()[0];
-  if (!config) {
-    setState({ activeConfigId: '', activeModelId: '' });
-    return;
-  }
-  const models = modelsFor(config.id);
-  const preferredModel = models.find((model) => model.id === state.settings.defaultModelId);
-  const modelId = preferredModel?.id ?? models[0]?.id ?? config.models[0]?.id ?? '';
-  setState({ activeConfigId: config.id, activeModelId: modelId });
-}
-
-function refreshModels(): void {
-  for (const provider of state.providers) {
-    setState(
-      'models',
-      provider.id,
-      provider.models.map((model) => ({
-        id: model.id,
-        name: model.label ?? model.id,
-        contextWindow: model.contextWindow ?? 128_000,
-        maxTokens: model.maxTokens ?? 8192,
-        vision: Boolean(model.vision),
-        thinking: Boolean(model.thinking),
-      })),
-    );
-  }
-  if (!state.activeModelId) pickDefaultModel();
-}
-
-function appendDelta(payload: RunDeltaPayload): void {
-  const index = state.allMessages.findIndex((message) => message.id === state.streaming?.messageId);
-  if (index < 0) return;
-  const current = state.allMessages[index];
-  if (!current) return;
-  const parts: Part[] = [...current.parts];
-  const last = parts[parts.length - 1];
-  if (last && last.type === payload.channel) {
-    parts[parts.length - 1] = { type: payload.channel, text: last.text + payload.delta };
-  } else {
-    parts.push({ type: payload.channel, text: payload.delta });
-  }
-  setState('allMessages', index, 'parts', parts);
-}
-
-function applyToolEvent(payload: RunToolPayload): void {
-  const index = state.allMessages.findIndex((message) => message.id === state.streaming?.messageId);
-  if (index < 0) return;
-  const current = state.allMessages[index];
-  if (!current) return;
-  const parts: Part[] = [...current.parts];
-  const partIndex = parts.findIndex(
-    (part) => part.type === 'tool' && part.callId === payload.callId,
-  );
-
-  if (partIndex < 0) {
-    if (payload.status !== 'running') return;
-    parts.push({
-      type: 'tool',
-      callId: payload.callId,
-      name: payload.name,
-      args: payload.args,
-      status: 'running',
-    });
-  } else {
-    const existing = parts[partIndex];
-    if (!existing || existing.type !== 'tool') return;
-    parts[partIndex] = {
-      ...existing,
-      status: payload.status,
-      result: payload.result ?? existing.result,
-      durationMs: payload.durationMs ?? existing.durationMs,
-      attachmentId: payload.attachmentId ?? existing.attachmentId,
-      mime: payload.mime ?? existing.mime,
-    };
-  }
-  setState('allMessages', index, 'parts', parts);
-}
-
-function handleEngineEvent(envelope: Envelope): void {
-  switch (envelope.type) {
-    case 'run.started': {
-      const payload = envelope.payload as RunStartedPayload;
-      setState({ streaming: { runId: payload.runId, messageId: payload.messageId }, pending: false });
-      void refreshConversations().then(() => reloadMessages(payload.conversationId));
-      break;
-    }
-    case 'run.delta':
-      appendDelta(envelope.payload as RunDeltaPayload);
-      break;
-    case 'run.tool':
-      applyToolEvent(envelope.payload as RunToolPayload);
-      break;
-    case 'run.done':
-      setState({ streaming: null, pending: false });
-      if (state.activeId) void reloadMessages(state.activeId);
-      void refreshConversations();
-      break;
-    case 'run.error':
-      setState({
-        streaming: null,
-        pending: false,
-        error: (envelope.payload as { message?: string }).message ?? t('chat.error'),
-      });
-      break;
-    case 'conversation.updated':
-      void refreshConversations();
-      if (state.activeId) void reloadMessages(state.activeId);
-      break;
-    default:
-      break;
-  }
-}
-
-let pageCleanup: (() => void) | null = null;
-let initialised = false;
-
-export async function connectPageBridge(forceExtract = false): Promise<void> {
-  pageCleanup?.();
-  pageCleanup = null;
-
-  if (!state.settings.pageContext.enabled) {
-    setState({ page: null, pageInfo: null, pageSupported: false, selection: '' });
-    return;
-  }
-
-  const shouldExtract =
-    forceExtract || (!state.pageSuspended && state.settings.pageContext.autoAttach);
-
-  pageCleanup = await connectPage(
-    {
-      onReady: (info) => {
-        setState({
-          pageSupported: info.supported,
-          pageInfo: info.supported ? { url: info.url, title: info.title } : null,
-        });
-        if (!info.supported) setState({ page: null, selection: '' });
-      },
-      onPage: (payload) => {
-        if (!shouldExtract) return;
-        void (async () => {
-          const converted = await htmlToMarkdown(
-            payload.html,
-            payload.text,
-            state.settings.pageContext.maxChars,
-          );
-          setState('page', {
-            url: payload.url,
-            title: payload.title,
-            text: converted.text,
-            truncated: payload.truncated || converted.truncated,
-            chars: payload.chars,
-          });
-        })();
-      },
-      onSelection: (text) => {
-        // Page attachment and text selection are mutually exclusive: starting a
-        // selection drops the page so the selection actions become available.
-        if (text.trim() && state.page) {
-          setState({ page: null, pageSuspended: true, selection: text });
-          return;
-        }
-        setState('selection', text);
-      },
-    },
-    { extract: shouldExtract },
-  );
 }
 
 export const actions = {
@@ -800,9 +488,3 @@ export const actions = {
     actions.setToast(t('about.cleared'));
   },
 };
-
-function commitPageChange(): void {
-  pageCleanup?.();
-  pageCleanup = null;
-  setState({ page: null, selection: '', pageSupported: false });
-}

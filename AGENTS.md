@@ -15,7 +15,8 @@ All source lives under `src/` (`wxt.config.ts` sets `srcDir: 'src'`). Every path
 ```
 src/entrypoints/background.ts        service worker: tabs, scripting, screenshot, tool dispatch
 src/entrypoints/offscreen/           offscreen document; main.ts is 3 lines, all logic is in core/llm/engine.ts
-src/entrypoints/sidepanel/           the whole UI; store.ts is the single source of UI state
+src/entrypoints/sidepanel/           the whole UI
+src/entrypoints/sidepanel/store/     the single UI store, split by concern (state, selectors, sync, models, engine-events, page, actions)
 src/entrypoints/content.ts           content script: page extraction port + page tools
 src/core/types.ts                    every shared type; the data model
 src/core/llm/                        protocol.ts (BroadcastChannel wire format), registry.ts (pi-ai), engine.ts (the run loop)
@@ -26,27 +27,29 @@ src/i18n/                            t() + en / zh-CN catalogs
 src/styles/app.css                   theme CSS variables + Tailwind
 ```
 
-Hotspots, i.e. where you will spend your time: `sidepanel/store.ts` (~830 lines: state, actions, engine-event handling), `core/llm/engine.ts` (~700), `sidepanel/MessageList.tsx` (~540), `sidepanel/SettingsView.tsx` (~480). Nothing else exceeds ~450 lines.
+Hotspots, i.e. where you will spend your time: `sidepanel/store/actions.ts` (~480 lines: every user-initiated mutation), `core/llm/engine.ts` (~700), `sidepanel/MessageList.tsx` (~540), `sidepanel/SettingsView.tsx` (~480). Nothing else exceeds ~450 lines.
 
 ## Commands
 
 ```bash
-pnpm exec tsc --noEmit     # must pass
-pnpm exec wxt build        # must pass; output in .output/chrome-mv3
+pnpm compile               # tsc --noEmit; must pass
+pnpm build                 # wxt build; must pass; output in .output/chrome-mv3
 pnpm dev                   # Chrome with the extension loaded
 pnpm zip                   # distributable zip
 ```
 
+Use these scripts rather than calling `tsc` / `wxt` through `pnpm exec`; they are the project's entry points.
+
 Run both checks after every change. `wxt build` does not type-check, so a green build alone means nothing.
 
-Bump `version` in `package.json` for each delivery; it shows up in `chrome://extensions` and in Settings → About and is the only way to tell which build a screenshot came from.
+**Never change `version` in `package.json`.** Versioning is owned by the human maintainer; they bump it when they cut a build. It shows up in `chrome://extensions` and in Settings → About and is the only way to tell which build a screenshot came from, which is exactly why it must not drift under agents' feet. Don't bump it for fixes, features or refactors — not even as a courtesy.
 
 ## The round trip of one message
 
 Trace this end to end before touching anything in the chat path.
 
 1. **Composer** (`sidepanel/Composer.tsx`) calls `actions.send(draft)`.
-2. **`actions.send`** (`store.ts`) validates provider/model, creates the conversation if there is none, then builds `Part[]` in this order: `page` → `image` (Blob written to the `attachments` store first) → `text`. It writes the user message with `parentId = conversation.activeLeafId ?? null`, moves `activeLeafId` to it, and pushes it into `state.allMessages` — the UI has already echoed it, the engine has not been told anything yet. Finally it fires `actions.run(...)` without awaiting it.
+2. **`actions.send`** (`store/actions.ts`) validates provider/model, creates the conversation if there is none, then builds `Part[]` in this order: `page` → `image` (Blob written to the `attachments` store first) → `text`. It writes the user message with `parentId = conversation.activeLeafId ?? null`, moves `activeLeafId` to it, and pushes it into `state.allMessages` — the UI has already echoed it, the engine has not been told anything yet. Finally it fires `actions.run(...)` without awaiting it.
 3. **`actions.run`** sets `pending`, calls `engineClient.ensure()` (mandatory, see below), then posts `run.start` with the **entire provider config including the API key**, the system prompt, params and `browserControl`. It arms a 12s timer that surfaces an error if `run.started` never arrives.
 4. **Engine** (`core/llm/engine.ts`, offscreen) creates the assistant message (`status: 'streaming'`), a `RunRecord`, moves `activeLeafId` to the assistant message, rebuilds the branch with `repo.pathTo`, converts it with `toApiMessages`, trims it with `fitBudget`, and runs `Agent.continue()`.
 5. **Streaming** emits `run.delta` / `run.tool` on the BroadcastChannel. The panel appends those to `state.allMessages` **in memory only** (`appendDelta`, `applyToolEvent`) — no IDB write on the UI side. The engine persists its own copy of `parts` throttled to 150ms.
@@ -106,7 +109,7 @@ IndexedDB is shared between the side panel and offscreen document (same origin),
 
 ### Tree operations
 
-All in `store.ts`. Get these right — they are easy to get subtly wrong.
+All in `store/actions.ts`. Get these right — they are easy to get subtly wrong.
 
 - **`regenerate(messageId)`** — takes the message's `parentId` and starts a new run from it. The engine creates a *new sibling* assistant message and moves `activeLeafId` onto it. The old one stays in the tree.
 - **`editUserMessage(messageId, text)`** — copies the message with `id = uid()` but **`parentId` unchanged**, i.e. the edited copy is a *sibling of the original*, not a child. Then it moves `activeLeafId` to the copy and runs. Anything that assumed "the new message is a child" is wrong.
@@ -147,12 +150,24 @@ IndexedDB `jarvis`, version 1 (`src/core/storage/db.ts`):
 
 `chrome.storage.local` holds `settings.v1` and `providers.v1`. API keys are plain text by design (documented in the README).
 
-- `src/core/storage/settings.ts` merges on read so older/partial values never break the UI. Add new fields to `DEFAULT_SETTINGS` in `src/core/types.ts` **and** to the synchronous placeholder in `store.ts`, or the first render will have `undefined`.
+- `src/core/storage/settings.ts` merges on read so older/partial values never break the UI. Add new fields to `DEFAULT_SETTINGS` in `src/core/types.ts` **and** to the synchronous placeholder in `store/state.ts`, or the first render will have `undefined`.
 - Provider probing (`src/entrypoints/sidepanel/providerProbe.ts`) hits `/models` with the provider-specific auth header, debounced 800ms, and skips when models already exist.
 
 ## Side panel state
 
-`store.ts` exports a single `createStore` plus an `actions` object. There is no other state container; do not add one.
+`src/entrypoints/sidepanel/store/` exports a single `createStore` plus an `actions` object. There is no other state container; do not add one. `index.ts` re-exports the public surface (`state`, `actions`, the selectors, `setLeaveGuard`), so components import from `./store` and never from a submodule.
+
+| module | owns |
+|---|---|
+| `state.ts` | `State` shape, the store itself, the synchronous settings placeholder, `applyTheme` |
+| `selectors.ts` | derived reads: `activeConversation`, `pathMessages`, `siblingsOf`, `activeConfig`, `effectiveThinking`, `enabledProviders`, `modelsFor` |
+| `sync.ts` | the IDB ↔ store mirror: `patchLocalConversation`, `refreshConversations`, `reloadMessages` |
+| `models.ts` | `pickDefaultModel`, `refreshModels` (the `models` cache) |
+| `engine-events.ts` | `handleEngineEvent` and the streaming appliers |
+| `page.ts` | the `jarvis:page` port lifecycle (`connectPageBridge`, `commitPageChange`) |
+| `actions.ts` | every user-initiated mutation, plus the leave guard |
+
+Each piece of module-level mutable state (`initialised`, `leaveGuard`/`pendingLeave`, `pageCleanup`) lives in exactly one module — keep it that way when adding code, or two instances will drift apart.
 
 - `state.allMessages` holds every message of the active conversation, not just the visible branch. `pathMessages()` / `siblingsOf()` derive the visible tree from it.
 - Mutating the store always comes in pairs: `repo.*` for IDB, then `patchLocalConversation` / `setState` for the mirror. Both are needed.
