@@ -98,12 +98,12 @@ export function Composer() {
             <span class="chip">
               <FileText size={11} />
               <span title={state.page?.url}>{state.page?.title}</span>
-              <span class="opacity-70">
+              <span class="shrink-0 whitespace-nowrap opacity-70">
                 {t('chat.pageChars', { chars: formatNumber(state.page?.chars ?? 0) })}
               </span>
               <button
                 type="button"
-                class="flex items-center p-0 text-[var(--muted)] hover:text-[var(--fg)]"
+                class="flex shrink-0 items-center p-0 text-[var(--muted)] hover:text-[var(--fg)]"
                 title={t('chat.removePage')}
                 onClick={() => actions.detachPage()}
               >

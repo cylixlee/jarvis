@@ -19,7 +19,7 @@ export function ImageThumb(props: { part: ImagePart }) {
       <img
         src={url() ?? ''}
         alt={props.part.name ?? 'image'}
-        class="max-h-40 rounded-lg border border-[var(--border)]"
+        class="max-h-40 max-w-full rounded-lg border border-[var(--border)]"
       />
     </Show>
   );
@@ -27,12 +27,12 @@ export function ImageThumb(props: { part: ImagePart }) {
 
 export function PageChip(props: { part: PagePart }) {
   return (
-    <div class="mb-1 flex items-center gap-1 text-[11px] text-[var(--muted)]">
+    <div class="mb-1 flex min-w-0 items-center gap-1 text-[11px] text-[var(--muted)]">
       <span class="chip">
         <FileText size={12} />
         <span title={props.part.url}>{props.part.title}</span>
       </span>
-      <span>
+      <span class="shrink-0 whitespace-nowrap">
         {t('chat.pageChars', { chars: formatNumber(props.part.chars) })}
         {props.part.truncated ? ` · ${t('chat.pageTruncated')}` : ''}
       </span>
