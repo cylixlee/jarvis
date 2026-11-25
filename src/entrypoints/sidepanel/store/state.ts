@@ -1,10 +1,11 @@
 import { createStore } from 'solid-js/store';
-import type {
-  ChatMessage,
-  Conversation,
-  PageContext,
-  ProviderConfig,
-  Settings,
+import {
+  DEFAULT_SETTINGS,
+  type ChatMessage,
+  type Conversation,
+  type PageContext,
+  type ProviderConfig,
+  type Settings,
 } from '@/core/types';
 import type { ModelInfo } from '@/core/llm/protocol';
 
@@ -74,19 +75,14 @@ export const [state, setState] = createStore<State>({
 });
 
 // Settings are async-loaded; a synchronous placeholder keeps the store typed.
+// Derived from DEFAULT_SETTINGS so a new field only has to be declared once, and
+// copied deeply enough that store writes cannot leak back into the constant.
 function awaitPlaceholderSettings(): Settings {
   return {
-    schemaVersion: 1,
-    locale: 'auto',
-    theme: 'auto',
+    ...DEFAULT_SETTINGS,
     defaultSystemPrompt: '',
-    sendKey: 'enter',
-    pageContext: { enabled: true, autoAttach: true, maxChars: 30000, blocklist: [] },
     selectionActions: [],
-    thinkingDefault: 'off',
-    showUsage: true,
-    onboardingDone: false,
-    browserControl: false,
+    pageContext: { ...DEFAULT_SETTINGS.pageContext, blocklist: [] },
   };
 }
 

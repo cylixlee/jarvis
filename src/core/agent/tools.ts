@@ -1,12 +1,6 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { browser } from 'wxt/browser';
-
-interface ToolReply {
-  ok: boolean;
-  text?: string;
-  error?: string;
-  image?: { data: string; mime: string };
-}
+import type { ToolReply } from './tab-session';
 
 /**
  * Tools run in the offscreen engine, which has no tabs/DOM access. The service

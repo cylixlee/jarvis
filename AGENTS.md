@@ -23,14 +23,14 @@ src/entrypoints/sidepanel/           the UI
 src/entrypoints/content.ts           content script: page extraction port + page tools
 src/core/types.ts                    every shared type; the data model
 src/core/llm/                        protocol.ts (wire format), registry.ts (pi-ai), engine.ts (command router), run.ts (the run loop), history.ts + budget.ts (context), title.ts, bus.ts, errors.ts, media.ts
-src/core/agent/                      tools.ts (offscreen side), actions.ts (SW side), page-snapshot.ts + page-actions.ts (content side)
+src/core/agent/                      tools.ts (offscreen side), actions.ts (SW router) + tab-session.ts/screenshot.ts/evaluate.ts (SW implementation), page-snapshot.ts + page-actions.ts (content side)
 src/core/storage/                    db.ts (IDB schema), repos.ts (queries), settings.ts, providers.ts
 src/ui/                              shared Solid components (Markdown, Dropdown, ConfirmButton, highlight, usePresence)
 src/i18n/                            t() + en / zh-CN catalogs
 src/styles/app.css                   theme CSS variables + Tailwind
 ```
 
-Hotspots, i.e. where you will spend your time: `sidepanel/store/actions.ts` (~490 lines: every user-initiated mutation), then the browser-control cluster in `core/agent/` (`page-snapshot.ts` ~440, `tools.ts` ~420, `actions.ts` ~390, `page-actions.ts` ~350), then `core/llm/run.ts` (~305). Nothing exceeds ~500 lines; `src/styles/app.css` (~610) is the largest file overall and is the one place where a split would only hurt.
+Hotspots, i.e. where you will spend your time: `sidepanel/store/actions.ts` (~490 lines: every user-initiated mutation), then `core/agent/page-snapshot.ts` (~440) and `core/agent/tools.ts` (~410), then `core/agent/page-actions.ts` (~350), `core/llm/run.ts` (~305), `sidepanel/ProviderEditor.tsx` (~315). Nothing exceeds ~500 lines; `src/styles/app.css` (~610) is the largest file overall and is the one place where a split would only hurt.
 
 ## Commands
 
@@ -42,6 +42,8 @@ pnpm zip                   # distributable zip
 ```
 
 Use these scripts rather than calling `tsc` / `wxt` through `pnpm exec`; they are the project's entry points.
+
+**After `pnpm build`, reload the extension before testing.** `wxt build` empties `.output/chrome-mv3` and re-emits chunks with fresh content hashes, so a side panel that stayed open keeps running modules whose files no longer exist. The usual symptom is sending a message and getting a generic "Request failed" after the 12s timeout, with nothing useful in the console — it is a stale-build artifact, not a bug in the engine. Close the side panel, hit Reload in `chrome://extensions`, open it again.
 
 Run both checks after every change. `wxt build` does not type-check, so a green build alone means nothing.
 
@@ -76,7 +78,7 @@ Consequences that have already caused bugs:
 - **BroadcastChannel** (`jarvis:engine`) carries commands from the panel and events from the engine. Messages with no listener are silently dropped, so call `engineClient.ensure()` before `run.start`. `ensure()` asks the SW to create the offscreen document, then pings up to 8 times.
 - **Content scripts are injected at `document_idle`**, which can land after `tabs.get().status === 'complete'`. Always ping (`{type:'jarvis:ping'}`) before sending page tools, and inject on demand with `scripting.executeScript` if needed. Content script `main()` guards against double registration.
 - **Content script / extension pages cannot use `eval` or `new Function`.** MV3 extension CSP forbids it. `evaluate_script` runs in the page's main world via `scripting.executeScript({world:'MAIN'})` and is subject to the page CSP.
-- **Service worker suspension** loses in-memory state. The `selectedTabId` used by `select_page` is process-local and resets; treat anything SW-local as disposable.
+- **Service worker suspension** loses in-memory state. The tab selection (`selectedTabId` in `core/agent/tab-session.ts`, used by `select_page`) resets; treat anything SW-local as disposable.
 - **The side panel is laid out at ~zero width before Chrome gives it its real size**, so `scrollHeight` / `clientWidth` on the first frame are nonsense. Never measure once and cache it: skip when `clientWidth === 0` and re-measure on a `ResizeObserver`. `Composer` autosizing is the reference implementation.
 
 ## Wire protocol
@@ -135,7 +137,7 @@ The tool interface is copied from Chrome DevTools MCP on purpose: same names, sa
 
 - `src/core/agent/page-snapshot.ts` (content script): walks the DOM, maps roles/states, produces `uid=1_0 RootWebArea "Title" ...` text. UIDs are `<snapshotId>_<index>`, stable per element via `WeakMap`, and also written to `data-jarvis-uid` so the main world can resolve them.
 - `src/core/agent/page-actions.ts` (content script): click/hover/fill/fill_form/type_text/press_key/drag/wait_for. Values are set through the native prototype setter plus real `input`/`change` events so React-like frameworks notice.
-- `src/core/agent/actions.ts` (service worker): tab tools, screenshot (capture + OffscreenCanvas crop), forwards page tools to content scripts, `evaluate_script` via main world.
+- `src/core/agent/actions.ts` (service worker): the router `runBrowserTool(name, args)`. Tab tools, screenshot and `evaluate_script` are implemented in `tab-session.ts` (selection + content-script plumbing), `screenshot.ts` (capture + OffscreenCanvas crop) and `evaluate.ts` (main-world execution) respectively. `page-snapshot.ts` and `page-actions.ts` ship to the content script.
 - Clicking uses pointer/mouse down/up plus native `.click()`. Events are synthesized, so `isTrusted` is false; this is an accepted limitation (no `debugger` permission).
 - Do not add `chrome.debugger`. It was tried and rejected: it scopes the whole feature to a debugger permission and an infobar.
 - Unimplemented on purpose: console, network, emulation, `fullPage` screenshots, dialog handling. `chrome://`, the Web Store and PDFs are refused by `assertControllable`.
@@ -153,7 +155,7 @@ IndexedDB `jarvis`, version 1 (`src/core/storage/db.ts`):
 
 `chrome.storage.local` holds `settings.v1` and `providers.v1`. API keys are plain text by design (documented in the README).
 
-- `src/core/storage/settings.ts` merges on read so older/partial values never break the UI. Add new fields to `DEFAULT_SETTINGS` in `src/core/types.ts` **and** to the synchronous placeholder in `store/state.ts`, or the first render will have `undefined`.
+- `src/core/storage/settings.ts` merges on read so older/partial values never break the UI. Add new fields to `DEFAULT_SETTINGS` in `src/core/types.ts`; the synchronous placeholder in `store/state.ts` derives from it, so there is no second list to keep in sync.
 - Provider probing (`src/entrypoints/sidepanel/providerProbe.ts`) hits `/models` with the provider-specific auth header, debounced 800ms, and skips when models already exist.
 
 ## Side panel state
