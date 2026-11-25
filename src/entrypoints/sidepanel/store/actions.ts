@@ -72,13 +72,17 @@ export const actions = {
       browser.tabs.onActivated.addListener(() => {
         if (state.settings.pageContext.enabled) void connectPageBridge();
       });
-      browser.tabs.onUpdated.addListener((_tabId, info) => {
-        if (info.status === 'complete' && state.settings.pageContext.enabled) void connectPageBridge();
+      browser.tabs.onUpdated.addListener((tabId, info) => {
+        if (info.status !== 'complete' || !state.settings.pageContext.enabled) return;
+        // Background tabs load all the time; only the visible one is ours.
+        void browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+          if (tab?.id === tabId) void connectPageBridge();
+        });
       });
 
       // Booting the offscreen engine must not delay the first paint.
       void (async () => {
-        await engineClient.ensure();
+        await engineClient.ensure().catch(() => undefined);
         void connectPageBridge();
       })();
     } catch (error) {
@@ -306,7 +310,16 @@ export const actions = {
 
     // Make sure the engine document exists before the command is posted; a
     // BroadcastChannel message with no listener is silently dropped.
-    await engineClient.ensure();
+    try {
+      await engineClient.ensure();
+    } catch (error) {
+      // The run never reached the engine, so nothing will ever finish it.
+      console.warn('Jarvis engine unavailable', error);
+      forgetRun(runId);
+      setState('pending', false);
+      if (state.activeId === conversation.id) setState('error', t('chat.engineUnavailable'));
+      return;
+    }
     engineClient.send('run.start', {
       runId,
       conversationId: conversation.id,

@@ -12,19 +12,9 @@ import {
   type ToolReply,
 } from './tab-session';
 
-export type { ToolReply } from './tab-session';
+import { isPageTool } from './tool-specs';
 
-const PAGE_TOOLS = new Set([
-  'take_snapshot',
-  'click',
-  'hover',
-  'fill',
-  'fill_form',
-  'type_text',
-  'press_key',
-  'drag',
-  'wait_for',
-]);
+export type { ToolReply } from './tab-session';
 
 export async function runBrowserTool(
   name: string,
@@ -112,7 +102,7 @@ export async function runBrowserTool(
         return { ...reply, text: `${reply.text ?? ''}${note}` };
       }
       default:
-        if (!PAGE_TOOLS.has(name)) return { ok: false, error: `Unknown tool "${name}".` };
+        if (!isPageTool(name)) return { ok: false, error: `Unknown tool "${name}".` };
         return sendToPage(await resolveTab(args.pageId), name, args);
     }
   } catch (error) {

@@ -17,10 +17,11 @@ import { maybeGenerateTitle, sleep } from './title';
 /** One `run.start` → one assistant message, persisted as it streams. */
 
 interface ActiveRun {
-  abort: () => void;
   aborted: boolean;
   conversationId: string;
   messageId: string;
+  /** Bound once the agent exists. Aborts that arrive earlier are remembered via `aborted`. */
+  abortAgent: (() => void) | null;
 }
 
 const activeRuns = new Map<string, ActiveRun>();
@@ -54,6 +55,71 @@ function finalTextOf(parts: Part[]): string {
 }
 
 export async function startRun(payload: RunStartPayload): Promise<void> {
+  try {
+    await executeRun(payload);
+  } catch (error) {
+    await failBeforeFinish(payload, error);
+  }
+}
+
+/** One run per conversation: two streams would overwrite the same activeLeafId. */
+function runInConversation(conversationId: string): ActiveRun | undefined {
+  for (const active of activeRuns.values()) {
+    if (active.conversationId === conversationId) return active;
+  }
+  return undefined;
+}
+
+/**
+ * Setup can fail before the streaming `try` is reached (IDB, unknown model).
+ * Without this the panel never hears anything and sits on the 12s timeout.
+ */
+async function failBeforeFinish(payload: RunStartPayload, error: unknown): Promise<void> {
+  const message = errorMessageOf(error);
+  const code = classify(message);
+  const run = activeRuns.get(payload.runId);
+  activeRuns.delete(payload.runId);
+
+  let hadMessage = false;
+  try {
+    if (run?.messageId) {
+      const stored = await repo.getMessage(run.messageId);
+      if (stored) {
+        hadMessage = true;
+        await repo.putMessage({
+          ...stored,
+          status: 'error',
+          durationMs: Date.now() - stored.createdAt,
+          error: { code, message, retryable: isRetryable(code) },
+        });
+      }
+    }
+    await repo.finishRun(payload.runId, 'error');
+  } catch {
+    // Persisting the failure is best effort; announcing it is not.
+  }
+
+  if (hadMessage) {
+    emit('run.done', {
+      runId: payload.runId,
+      status: 'error',
+      error: { code, message },
+    });
+  } else {
+    emit('run.error', { runId: payload.runId, code, message });
+  }
+}
+
+async function executeRun(payload: RunStartPayload): Promise<void> {
+  if (runInConversation(payload.conversationId)) {
+    emit('run.error', {
+      runId: payload.runId,
+      code: 'busy',
+      message: 'Another reply is already streaming in this conversation.',
+    });
+    return;
+  }
+
   const conversation = await repo.getConversation(payload.conversationId);
   if (!conversation) {
     emit('run.error', { runId: payload.runId, code: 'not_found', message: 'Conversation not found' });
@@ -74,10 +140,10 @@ export async function startRun(payload: RunStartPayload): Promise<void> {
   };
 
   const run: ActiveRun = {
-    abort: () => {},
     aborted: false,
     conversationId: payload.conversationId,
     messageId: assistant.id,
+    abortAgent: null,
   };
   activeRuns.set(payload.runId, run);
 
@@ -115,12 +181,18 @@ export async function startRun(payload: RunStartPayload): Promise<void> {
   try {
     const model = await resolveModel(payload.config, payload.modelId);
     const branch = await repo.pathTo(payload.conversationId, payload.parentId);
-    const history = fitBudget(await toApiMessages(branch, model), payload, model);
 
     const tools: AgentTool<any>[] = payload.browserControl ? createBrowserTools() : [];
     const systemPrompt = payload.browserControl
       ? `${payload.systemPrompt}\n\n${AGENT_SYSTEM_PROMPT}`
       : payload.systemPrompt;
+
+    // Budget against the prompt that is actually sent, AGENT_SYSTEM_PROMPT included.
+    const history = fitBudget(
+      await toApiMessages(branch, model),
+      { maxTokens: payload.params.maxTokens, systemPromptChars: systemPrompt.length },
+      model,
+    );
 
     const agent = new Agent({
       initialState: {
@@ -142,10 +214,7 @@ export async function startRun(payload: RunStartPayload): Promise<void> {
         }),
     });
 
-    run.abort = () => {
-      run.aborted = true;
-      agent.abort();
-    };
+    run.abortAgent = () => agent.abort();
 
     agent.subscribe(async (event: AgentEvent) => {
       switch (event.type) {
@@ -238,7 +307,9 @@ export async function startRun(payload: RunStartPayload): Promise<void> {
       }
     });
 
-    await agent.continue();
+    // `Agent.continue` registers its abort controller only once it runs, and
+    // aborting before that is a no-op. Honour what arrived while we set up.
+    if (!run.aborted) await agent.continue();
 
     if (agent.state.errorMessage && !errorText) errorText = agent.state.errorMessage;
 
@@ -320,5 +391,8 @@ export async function startRun(payload: RunStartPayload): Promise<void> {
 }
 
 export function abortRun(runId: string): void {
-  activeRuns.get(runId)?.abort();
+  const run = activeRuns.get(runId);
+  if (!run) return;
+  run.aborted = true;
+  run.abortAgent?.();
 }

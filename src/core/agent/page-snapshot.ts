@@ -84,6 +84,8 @@ const UID_ATTR = 'data-jarvis-uid';
 const nodeUids = new WeakMap<Element, string>();
 const uidElements = new Map<string, Element>();
 let snapshotCounter = 0;
+/** Global for one snapshot: a per-parent limit still lets huge pages explode. */
+let nodeCount = 0;
 
 function visible(element: Element): boolean {
   const rect = element.getBoundingClientRect();
@@ -301,17 +303,21 @@ function collapse(nodes: SnapshotNode[]): SnapshotNode[] {
 function collectChildren(element: Element, depth: number): SnapshotNode[] {
   const nodes: SnapshotNode[] = [];
   for (const child of Array.from(element.childNodes)) {
+    if (nodeCount >= MAX_NODES) break;
     if (child.nodeType === Node.TEXT_NODE) {
       const text = (child.nodeValue ?? '').replace(/\s+/g, ' ').trim();
       if (text) {
         nodes.push({ role: 'StaticText', name: text.slice(0, 300), states: {}, children: [] });
+        nodeCount += 1;
       }
       continue;
     }
     if (child.nodeType !== Node.ELEMENT_NODE) continue;
     const node = buildElementNode(child as Element, depth);
-    if (node) nodes.push(node);
-    if (nodes.length > MAX_NODES) break;
+    if (node) {
+      nodes.push(node);
+      nodeCount += 1;
+    }
   }
   return nodes;
 }
@@ -391,6 +397,7 @@ function formatNode(node: SnapshotNode, depth: number): string {
 
 export function takeSnapshot(verbose = false): string {
   snapshotCounter += 1;
+  nodeCount = 0;
   uidElements.clear();
   document.querySelectorAll(`[${UID_ATTR}]`).forEach((element) => element.removeAttribute(UID_ATTR));
 

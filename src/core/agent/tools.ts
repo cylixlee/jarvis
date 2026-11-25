@@ -1,6 +1,7 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core';
 import { browser } from 'wxt/browser';
 import type { ToolReply } from './tab-session';
+import { toolLabel, type BrowserToolName } from './tool-specs';
 
 /**
  * Tools run in the offscreen engine, which has no tabs/DOM access. The service
@@ -38,15 +39,14 @@ function textResult(text: string, isError = false): AgentToolResult<unknown> {
 }
 
 function tool(
-  name: string,
-  label: string,
+  name: BrowserToolName,
   description: string,
   parameters: object,
   options: { snapshotAfter?: boolean; textList?: boolean } = {},
 ): AgentTool<any> {
   return {
     name,
-    label,
+    label: toolLabel(name),
     description,
     parameters,
     executionMode: 'sequential',
@@ -84,13 +84,11 @@ export function createBrowserTools(): AgentTool<any>[] {
   return [
     tool(
       'list_pages',
-      'List pages',
       'Get a list of pages open in the browser.',
       { type: 'object', properties: {}, additionalProperties: false },
     ),
     tool(
       'select_page',
-      'Select page',
       'Select a page as a context for future tool calls.',
       {
         type: 'object',
@@ -107,7 +105,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'close_page',
-      'Close page',
       'Closes the page by its index. The last open page cannot be closed.',
       {
         type: 'object',
@@ -120,7 +117,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'new_page',
-      'New page',
       'Open a new tab and load a URL.',
       {
         type: 'object',
@@ -138,7 +134,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'navigate_page',
-      'Navigate',
       'Go to a URL, or back, forward, or reload.',
       {
         type: 'object',
@@ -158,7 +153,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'take_snapshot',
-      'Snapshot',
       `Take a text snapshot of the target page. The snapshot lists page elements along with a unique identifier (uid), using the same roles, states and text format as Chrome DevTools MCP. Always use the latest snapshot. Prefer taking a snapshot over taking a screenshot.`,
       {
         type: 'object',
@@ -174,7 +168,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'click',
-      'Click',
       'Clicks on the provided element.',
       {
         type: 'object',
@@ -191,7 +184,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'hover',
-      'Hover',
       'Hover over the provided element.',
       {
         type: 'object',
@@ -207,7 +199,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'fill',
-      'Fill',
       'Type text into an input, text area or select an option from a <select> element.',
       {
         type: 'object',
@@ -227,7 +218,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'fill_form',
-      'Fill form',
       `Fill out multiple form elements (inputs, selects, checkboxes, radios) at once. ALWAYS prefer this tool over multiple individual 'fill' or 'click' calls when interacting with forms. It is significantly faster, more reliable, and reduces turn count.`,
       {
         type: 'object',
@@ -257,7 +247,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'type_text',
-      'Type text',
       'Type text using keyboard into a previously focused input.',
       {
         type: 'object',
@@ -277,7 +266,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'press_key',
-      'Press key',
       'Press a key or key combination. Use this when other input methods like fill() cannot be used (e.g., keyboard shortcuts, navigation keys, or special key combinations).',
       {
         type: 'object',
@@ -297,7 +285,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'drag',
-      'Drag',
       'Drag an element onto another element.',
       {
         type: 'object',
@@ -314,7 +301,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'evaluate_script',
-      'Evaluate script',
       'Evaluate JavaScript inside the target page. Returns the response as JSON, so returned values have to be JSON-serializable.',
       {
         type: 'object',
@@ -343,7 +329,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'take_screenshot',
-      'Screenshot',
       'Take a screenshot of the page or element.',
       {
         type: 'object',
@@ -376,7 +361,6 @@ export function createBrowserTools(): AgentTool<any>[] {
     ),
     tool(
       'wait_for',
-      'Wait for',
       'Wait for the specified text to appear on the selected page. By default, hidden text is also matched. Set visible to true to wait until the matched text is visible.',
       {
         type: 'object',

@@ -40,6 +40,7 @@ export const zhCN: Record<MsgKey, string> = {
   'chat.rename': '重命名',
   'chat.interrupted': '这条回复被中断了，可重新生成。',
   'chat.error': '请求失败',
+  'chat.engineUnavailable': '后台引擎没有响应。请在 chrome://extensions 重新加载扩展后再试。',
   'chat.tokens': '输入 {input} / 输出 {output}',
   'chat.cost': '${cost}',
   'chat.attachPage': '附加页面',

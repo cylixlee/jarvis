@@ -38,6 +38,8 @@ export const en = {
   'chat.rename': 'Rename',
   'chat.interrupted': 'This reply was interrupted. Regenerate to continue.',
   'chat.error': 'Request failed',
+  'chat.engineUnavailable':
+    'The background engine is not responding. Reload the extension in chrome://extensions and try again.',
   'chat.tokens': '{input} in / {output} out',
   'chat.cost': '${cost}',
   'chat.attachPage': 'Attach page',

@@ -4,6 +4,7 @@ import { Readability } from '@mozilla/readability';
 import { loadSettings } from '@/core/storage/settings';
 import { headClip, type ContentMessage, type PageCommand } from '@/core/page-bridge';
 import { rectOf, takeSnapshot } from '@/core/agent/page-snapshot';
+import { isPageTool, type PageToolName } from '@/core/agent/tool-specs';
 import {
   click,
   drag,
@@ -77,41 +78,44 @@ function hostBlocked(blocklist: string[]): boolean {
 
 type ToolArgs = Record<string, unknown>;
 
+/** Page-side commands: the agent tools plus two internal ones (history, rect). */
+type PageCommandName = PageToolName | 'history' | 'rect';
+
+function isPageCommand(cmd: string): cmd is PageCommandName {
+  return cmd === 'history' || cmd === 'rect' || isPageTool(cmd);
+}
+
+// A map instead of a switch so a new page tool is a type error until it is handled.
+const handlers: Record<PageCommandName, (args: ToolArgs) => string | Promise<string>> = {
+  take_snapshot: (args) => takeSnapshot(Boolean(args.verbose)),
+  rect: (args) => JSON.stringify(rectOf(String(args.uid ?? ''))),
+  click: (args) => click(String(args.uid ?? ''), Boolean(args.dblClick)),
+  hover: (args) => hover(String(args.uid ?? '')),
+  fill: (args) => fill(String(args.uid ?? ''), String(args.value ?? '')),
+  fill_form: (args) =>
+    fillForm(
+      (Array.isArray(args.elements) ? args.elements : []) as Array<{ uid: string; value: string }>,
+    ),
+  type_text: (args) =>
+    typeText(String(args.text ?? ''), args.submitKey ? String(args.submitKey) : undefined),
+  press_key: (args) => pressKey(String(args.key ?? '')),
+  drag: (args) =>
+    drag(String(args.from_uid ?? args.fromUid ?? ''), String(args.to_uid ?? args.toUid ?? '')),
+  wait_for: (args) => {
+    const texts = Array.isArray(args.text) ? (args.text as string[]) : [String(args.text ?? '')];
+    return waitFor(texts, Number(args.timeout) || 10_000, Boolean(args.visible));
+  },
+  history: (args) => {
+    const direction = String(args.direction ?? '');
+    if (direction === 'back') history.back();
+    else history.forward();
+    return `History ${direction} requested.`;
+  },
+};
+
 async function runPageTool(cmd: string, args: ToolArgs): Promise<string> {
-  switch (cmd) {
-    case 'take_snapshot':
-      return takeSnapshot(Boolean(args.verbose));
-    case 'rect':
-      return JSON.stringify(rectOf(String(args.uid ?? '')));
-    case 'click':
-      return click(String(args.uid ?? ''), Boolean(args.dblClick));
-    case 'hover':
-      return hover(String(args.uid ?? ''));
-    case 'fill':
-      return fill(String(args.uid ?? ''), String(args.value ?? ''));
-    case 'fill_form':
-      return fillForm(
-        (Array.isArray(args.elements) ? args.elements : []) as Array<{ uid: string; value: string }>,
-      );
-    case 'type_text':
-      return typeText(String(args.text ?? ''), args.submitKey ? String(args.submitKey) : undefined);
-    case 'press_key':
-      return pressKey(String(args.key ?? ''));
-    case 'drag':
-      return drag(String(args.from_uid ?? args.fromUid ?? ''), String(args.to_uid ?? args.toUid ?? ''));
-    case 'wait_for': {
-      const texts = Array.isArray(args.text) ? (args.text as string[]) : [String(args.text ?? '')];
-      return waitFor(texts, Number(args.timeout) || 10_000, Boolean(args.visible));
-    }
-    case 'history': {
-      const direction = String(args.direction ?? '');
-      if (direction === 'back') history.back();
-      else history.forward();
-      return `History ${direction} requested.`;
-    }
-    default:
-      throw new Error(`Unknown tool ${cmd}`);
-  }
+  if (!isPageCommand(cmd)) throw new Error(`Unknown tool ${cmd}`);
+  return handlers[cmd](args);
 }
 
 export default defineContentScript({

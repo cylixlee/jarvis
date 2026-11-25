@@ -1,7 +1,9 @@
 import type { Api, Message, Model } from '@earendil-works/pi-ai';
-import type { RunStartPayload } from './protocol';
 
-/** Rough char/token estimate; pi-ai reports real overflow and we retry with this trim. */
+/**
+ * Rough char/token estimate. The provider still enforces the real limit; an
+ * overflow comes back as a classified error, there is no retry here.
+ */
 
 function approxLength(message: Message): number {
   const content = (message as { content?: unknown }).content;
@@ -10,14 +12,16 @@ function approxLength(message: Message): number {
   return 0;
 }
 
-export function fitBudget(
-  messages: Message[],
-  payload: RunStartPayload,
-  model: Model<Api>,
-): Message[] {
-  const output = payload.params.maxTokens ?? model.maxTokens;
+export interface BudgetInput {
+  maxTokens?: number;
+  /** Chars of the system prompt that is actually sent, instructions included. */
+  systemPromptChars: number;
+}
+
+export function fitBudget(messages: Message[], input: BudgetInput, model: Model<Api>): Message[] {
+  const output = input.maxTokens ?? model.maxTokens;
   const budgetChars = Math.max(8_000, Math.floor((model.contextWindow - output - 2_000) * 3.2));
-  let used = payload.systemPrompt.length;
+  let used = input.systemPromptChars;
   const kept: Message[] = [];
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];

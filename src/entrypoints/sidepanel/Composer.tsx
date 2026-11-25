@@ -1,9 +1,31 @@
-import { For, Show, createEffect, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, onCleanup, onMount } from 'solid-js';
 import { Camera, FileText, ImagePlus, MousePointer2, X } from 'lucide-solid';
 import { selectionActionLabel } from '@/core/selection';
-import { actions, activeRun, enabledProviders, state } from './store';
+import { actions, activeRun, enabledProviders, state, type PendingImage } from './store';
 import { ModelPicker } from './ModelPicker';
 import { formatNumber, t } from '@/i18n';
+
+/** Renders the blob through a URL that is revoked with the row. */
+function ImagePreview(props: { image: PendingImage; onRemove: () => void }) {
+  const url = createMemo(() => URL.createObjectURL(props.image.blob));
+  onCleanup(() => URL.revokeObjectURL(url()));
+  return (
+    <div class="relative">
+      <img
+        src={url()}
+        alt={props.image.name ?? ''}
+        class="h-14 w-14 rounded-lg border border-[var(--border)] object-cover"
+      />
+      <button
+        type="button"
+        class="absolute -right-1 -top-1 rounded-full border border-[var(--border)] bg-[var(--panel)] p-0.5 text-[var(--muted)] shadow"
+        onClick={props.onRemove}
+      >
+        <X size={11} />
+      </button>
+    </div>
+  );
+}
 
 export function Composer() {
   let textarea: HTMLTextAreaElement | undefined;
@@ -148,20 +170,7 @@ export function Composer() {
         <div class="mb-1 flex flex-wrap gap-1">
           <For each={state.images}>
             {(image) => (
-              <div class="relative">
-                <img
-                  src={URL.createObjectURL(image.blob)}
-                  alt={image.name ?? ''}
-                  class="h-14 w-14 rounded-lg border border-[var(--border)] object-cover"
-                />
-                <button
-                  type="button"
-                  class="absolute -right-1 -top-1 rounded-full border border-[var(--border)] bg-[var(--panel)] p-0.5 text-[var(--muted)] shadow"
-                  onClick={() => actions.removeImage(image.id)}
-                >
-                  <X size={11} />
-                </button>
-              </div>
+              <ImagePreview image={image} onRemove={() => actions.removeImage(image.id)} />
             )}
           </For>
         </div>

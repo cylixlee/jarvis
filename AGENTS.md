@@ -23,7 +23,7 @@ src/entrypoints/sidepanel/           the UI
 src/entrypoints/content.ts           content script: page extraction port + page tools
 src/core/types.ts                    every shared type; the data model
 src/core/llm/                        protocol.ts (wire format), registry.ts (pi-ai), engine.ts (command router), run.ts (the run loop), history.ts + budget.ts (context), title.ts, bus.ts, errors.ts, media.ts
-src/core/agent/                      tools.ts (offscreen side), actions.ts (SW router) + tab-session.ts/screenshot.ts/evaluate.ts (SW implementation), page-snapshot.ts + page-actions.ts (content side)
+src/core/agent/                      tool-specs.ts (names + labels, shared), tools.ts (offscreen schemas), actions.ts (SW router) + tab-session.ts/screenshot.ts/evaluate.ts (SW implementation), page-snapshot.ts + page-actions.ts (content side)
 src/core/storage/                    db.ts (IDB schema), repos.ts (queries), settings.ts, providers.ts
 src/ui/                              shared Solid components (Markdown, Dropdown, ConfirmButton, highlight, usePresence)
 src/i18n/                            t() + en / zh-CN catalogs
@@ -36,6 +36,7 @@ Hotspots, i.e. where you will spend your time: `sidepanel/store/actions.ts` (~49
 
 ```bash
 pnpm compile               # tsc --noEmit; must pass
+pnpm test                  # vitest run; pure-function tests only
 pnpm build                 # wxt build; must pass; output in .output/chrome-mv3
 pnpm dev                   # Chrome with the extension loaded
 pnpm zip                   # distributable zip
@@ -134,6 +135,8 @@ All in `store/actions.ts`. Get these right — they are easy to get subtly wrong
 ## Browser control
 
 The tool interface is copied from Chrome DevTools MCP on purpose: same names, same parameters, same `uid` snapshot text format. Do not invent alternative names or "smarter" heuristics in place of the documented ones.
+
+`src/core/agent/tool-specs.ts` is the single source for tool names and display labels, and it must stay dependency-free: the engine, the service worker and the content script all import it. The content script's handler map is typed against `PageToolName`, so adding a page tool is a type error until it is implemented. Only the JSON schemas in `tools.ts` still have to be written by hand.
 
 - `src/core/agent/page-snapshot.ts` (content script): walks the DOM, maps roles/states, produces `uid=1_0 RootWebArea "Title" ...` text. UIDs are `<snapshotId>_<index>`, stable per element via `WeakMap`, and also written to `data-jarvis-uid` so the main world can resolve them.
 - `src/core/agent/page-actions.ts` (content script): click/hover/fill/fill_form/type_text/press_key/drag/wait_for. Values are set through the native prototype setter plus real `input`/`change` events so React-like frameworks notice.

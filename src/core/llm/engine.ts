@@ -29,9 +29,15 @@ function handleEnvelope(envelope: Envelope): void {
     case 'models.list':
       void handleModelsList(envelope);
       break;
-    case 'run.start':
-      void startRun(envelope.payload as RunStartPayload);
+    case 'run.start': {
+      const payload = envelope.payload as RunStartPayload;
+      // startRun already reports its own failures; this only catches the
+      // impossible case where even that path throws.
+      void startRun(payload).catch((error: unknown) => {
+        emit('run.error', { runId: payload.runId, code: 'unknown', message: errorMessageOf(error) });
+      });
       break;
+    }
     case 'run.abort':
       abortRun((envelope.payload as { runId: string }).runId);
       break;

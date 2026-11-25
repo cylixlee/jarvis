@@ -7,7 +7,6 @@ type Handler = (envelope: Envelope) => void;
 
 interface Pending {
   resolve: (value: unknown) => void;
-  reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -54,25 +53,38 @@ class EngineClient {
         this.pending.delete(id);
         reject(new Error(`Engine did not answer "${type}"`));
       }, timeoutMs);
-      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
+      this.pending.set(id, { resolve: resolve as (value: unknown) => void, timer });
       this.channel.postMessage({ v: PROTOCOL_VERSION, id, kind: 'cmd', type, payload: plain(payload) });
     });
   }
 
+  /**
+   * Throws when the engine never answers, so a caller can say "the engine is
+   * not running" instead of silently posting into a channel nobody listens on.
+   */
   async ensure(): Promise<void> {
     try {
       await browser.runtime.sendMessage({ type: 'engine.ensure' });
     } catch {
       // The service worker may be asleep; the message itself wakes it.
     }
+    let lastError: unknown = new Error('The engine did not start');
     for (let attempt = 0; attempt < 8; attempt += 1) {
       try {
-        await this.request('engine.ping', {}, 800);
+        const reply = await this.request<{ ready?: boolean; version?: number }>('engine.ping', {}, 800);
+        // A stale offscreen document from an older build speaks another protocol
+        // and will never understand us; retrying cannot fix that.
+        if (reply?.version !== PROTOCOL_VERSION) {
+          lastError = new Error('The engine runs a different protocol version');
+          break;
+        }
         return;
-      } catch {
+      } catch (error) {
+        lastError = error;
         await new Promise((resolve) => setTimeout(resolve, 120));
       }
     }
+    throw lastError instanceof Error ? lastError : new Error('The engine did not start');
   }
 }
 
