@@ -68,7 +68,9 @@
       "python3 *": {
         "action": "deny",
         "reason": "Do not rely on python or other interpreter. This is very dangerous and could bypass permission system."
-      }
+      },
+      "pnpm compile *": "allow",
+      "pnpm build *": "allow"
     }
   }
 }
