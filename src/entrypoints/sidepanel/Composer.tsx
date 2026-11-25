@@ -206,7 +206,7 @@ export function Composer() {
             />
             <button
               type="button"
-              class="btn btn-ghost btn-icon"
+              class="btn btn-ghost btn-icon h-7 w-7"
               title={t('chat.attachImage')}
               onClick={() => fileInput?.click()}
             >
@@ -214,7 +214,7 @@ export function Composer() {
             </button>
             <button
               type="button"
-              class="btn btn-ghost btn-icon"
+              class="btn btn-ghost btn-icon h-7 w-7"
               title={t('chat.screenshot')}
               onClick={() => void actions.captureScreenshot()}
             >
@@ -222,7 +222,7 @@ export function Composer() {
             </button>
             <button
               type="button"
-              class={`btn btn-ghost btn-icon ${
+              class={`btn btn-ghost btn-icon h-7 w-7 ${
                 state.settings.browserControl ? 'tool-toggle-on' : ''
               }`}
               title={t('chat.browserControlHint')}
@@ -238,7 +238,7 @@ export function Composer() {
             fallback={
               <button
                 type="button"
-                class="btn btn-primary shrink-0 px-3 py-1 text-[12px] font-medium"
+                class="btn btn-primary h-7 shrink-0 px-3 text-[12px] font-medium"
                 disabled={!canSend()}
                 onClick={() => void submit()}
               >
@@ -248,7 +248,7 @@ export function Composer() {
           >
             <button
               type="button"
-              class="btn shrink-0 px-3 py-1 text-[12px] font-medium"
+              class="btn h-7 shrink-0 px-3 text-[12px] font-medium"
               onClick={() => actions.abort()}
             >
               {t('chat.stop')}

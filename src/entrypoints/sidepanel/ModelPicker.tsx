@@ -72,7 +72,7 @@ export function ModelPicker() {
     <div ref={root} class="relative min-w-0">
       <button
         type="button"
-        class="model-trigger"
+        class="model-trigger h-7"
         aria-haspopup="listbox"
         aria-expanded={open()}
         onClick={() => {
