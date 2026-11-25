@@ -14,12 +14,12 @@ All source lives under `src/` (`wxt.config.ts` sets `srcDir: 'src'`). Every path
 
 ```
 src/entrypoints/background.ts        service worker: tabs, scripting, screenshot, tool dispatch
-src/entrypoints/offscreen/           offscreen document; main.ts is 3 lines, all logic is in core/llm/engine.ts
+src/entrypoints/offscreen/           offscreen document; main.ts is 3 lines, everything else is in core/llm/
 src/entrypoints/sidepanel/           the whole UI
 src/entrypoints/sidepanel/store/     the single UI store, split by concern (state, selectors, sync, models, engine-events, page, actions)
 src/entrypoints/content.ts           content script: page extraction port + page tools
 src/core/types.ts                    every shared type; the data model
-src/core/llm/                        protocol.ts (BroadcastChannel wire format), registry.ts (pi-ai), engine.ts (the run loop)
+src/core/llm/                        protocol.ts (wire format), registry.ts (pi-ai), engine.ts (command router), run.ts (the run loop), history.ts + budget.ts (context), title.ts, bus.ts, errors.ts, media.ts
 src/core/agent/                      tools.ts (offscreen side), actions.ts (SW side), page-snapshot.ts + page-actions.ts (content side)
 src/core/storage/                    db.ts (IDB schema), repos.ts (queries), settings.ts, providers.ts
 src/ui/                              shared Solid components (Markdown, Dropdown, ConfirmButton, highlight, usePresence)
@@ -27,7 +27,7 @@ src/i18n/                            t() + en / zh-CN catalogs
 src/styles/app.css                   theme CSS variables + Tailwind
 ```
 
-Hotspots, i.e. where you will spend your time: `sidepanel/store/actions.ts` (~480 lines: every user-initiated mutation), `core/llm/engine.ts` (~700), `sidepanel/MessageList.tsx` (~540), `sidepanel/SettingsView.tsx` (~480). Nothing else exceeds ~450 lines.
+Hotspots, i.e. where you will spend your time: `sidepanel/store/actions.ts` (~480 lines: every user-initiated mutation), `core/llm/run.ts` (~305: the whole streaming/tool lifecycle), `sidepanel/MessageList.tsx` (~540), `sidepanel/SettingsView.tsx` (~480). Nothing else exceeds ~450 lines.
 
 ## Commands
 
@@ -51,7 +51,7 @@ Trace this end to end before touching anything in the chat path.
 1. **Composer** (`sidepanel/Composer.tsx`) calls `actions.send(draft)`.
 2. **`actions.send`** (`store/actions.ts`) validates provider/model, creates the conversation if there is none, then builds `Part[]` in this order: `page` → `image` (Blob written to the `attachments` store first) → `text`. It writes the user message with `parentId = conversation.activeLeafId ?? null`, moves `activeLeafId` to it, and pushes it into `state.allMessages` — the UI has already echoed it, the engine has not been told anything yet. Finally it fires `actions.run(...)` without awaiting it.
 3. **`actions.run`** sets `pending`, calls `engineClient.ensure()` (mandatory, see below), then posts `run.start` with the **entire provider config including the API key**, the system prompt, params and `browserControl`. It arms a 12s timer that surfaces an error if `run.started` never arrives.
-4. **Engine** (`core/llm/engine.ts`, offscreen) creates the assistant message (`status: 'streaming'`), a `RunRecord`, moves `activeLeafId` to the assistant message, rebuilds the branch with `repo.pathTo`, converts it with `toApiMessages`, trims it with `fitBudget`, and runs `Agent.continue()`.
+4. **Engine** (`core/llm/run.ts`, offscreen) creates the assistant message (`status: 'streaming'`), a `RunRecord`, moves `activeLeafId` to the assistant message, rebuilds the branch with `repo.pathTo`, converts it with `toApiMessages`, trims it with `fitBudget`, and runs `Agent.continue()`.
 5. **Streaming** emits `run.delta` / `run.tool` on the BroadcastChannel. The panel appends those to `state.allMessages` **in memory only** (`appendDelta`, `applyToolEvent`) — no IDB write on the UI side. The engine persists its own copy of `parts` throttled to 150ms.
 6. **Finish**: the engine does one final `putMessage` (status, `durationMs`, `usage`, `error`), `finishRun`, then emits `run.done`. The panel clears `streaming` and calls `reloadMessages(activeId)`, replacing the in-memory approximation with the authoritative IDB rows. So rendering correctness ultimately depends on the engine's writes, never on the deltas.
 
@@ -119,7 +119,7 @@ All in `store/actions.ts`. Get these right — they are easy to get subtly wrong
 ## LLM layer
 
 - `src/core/llm/registry.ts` builds pi-ai providers from the user's config. Model IDs come from the provider's `/models` endpoint; unknown IDs are synthesized from the provider's catalog defaults. Auth is passed per request (`apiKey`, `headers`), not through pi-ai's credential store — `keylessAuth` exists only to satisfy pi-ai's "is this provider configured" check.
-- `src/core/llm/engine.ts` builds history, runs `pi-agent-core`'s `Agent`, streams deltas, persists parts (throttled to 150ms), records usage and `durationMs`, and generates the title after the first successful reply.
+- `src/core/llm/run.ts` owns one `run.start`: it builds history, runs `pi-agent-core`'s `Agent`, streams deltas, persists parts (throttled to 150ms), records usage and `durationMs`, and hands off to title generation. `engine.ts` is only the command router; `bus.ts` is the BroadcastChannel, `errors.ts` the error classification, `media.ts` the attachment/base64 conversion.
 - The run uses `agent.continue()`, not `prompt()` — the last user message is already part of the history it was handed.
 - Tool results are truncated to `TOOL_RESULT_CHARS` (6000) before being stored in the part; screenshots become attachments.
 - Context trimming (`fitBudget`) approximates tokens as `chars / 3.2` and drops from the front. The result must never start with a `toolResult`, nor with an assistant message whose `stopReason` is `'toolUse'`; providers reject both. Trimming is an estimate — real overflow comes back as a provider error and is classified as `context_overflow` by `classify()`.
@@ -192,7 +192,6 @@ Deliberate dead code and unfinished paths. Remove or wire them up rather than bu
 
 - `models.list` is implemented in the engine but nothing calls it; the panel resolves models from its own `state.models` cache built by `refreshModels()`.
 - `run.usage` is emitted but the panel ignores it and re-reads usage from IDB after `run.done`.
-- `thinkingOfContent()` in `engine.ts` has no callers.
 - `deleteMessage` does not clean up attachments.
 - `fitBudget` is a character estimate, not a token count.
 
