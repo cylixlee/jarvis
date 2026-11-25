@@ -1,6 +1,6 @@
 import { For, Show, createEffect, on, onCleanup, onMount } from 'solid-js';
 import { t } from '@/i18n';
-import { pathMessages, state } from './store';
+import { activeRun, pathMessages, state } from './store';
 import { MessageItem } from './MessageItem';
 
 export function MessageList() {
@@ -62,7 +62,7 @@ export function MessageList() {
   );
   createEffect(
     on(
-      () => state.streaming?.messageId ?? '',
+      () => activeRun()?.messageId ?? '',
       (current) => {
         if (!current) settleScroll();
       },
@@ -105,7 +105,7 @@ export function MessageList() {
       <div ref={content} class="flex flex-col gap-4">
         <For each={pathMessages()}>
           {(message) => (
-            <MessageItem message={message} streaming={state.streaming?.messageId === message.id} />
+            <MessageItem message={message} streaming={activeRun()?.messageId === message.id} />
           )}
         </For>
       </div>

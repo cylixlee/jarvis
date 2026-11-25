@@ -143,6 +143,7 @@ export const en = {
   'about.clearData': 'Delete all conversations',
   'about.clearDataConfirm': 'Delete every conversation and attachment? This cannot be undone.',
   'about.cleared': 'All conversations deleted',
+  'about.clearedExceptActive': 'Other conversations deleted; the chat that is still generating was kept',
 
   'onboarding.title': 'Welcome to Jarvis',
   'onboarding.body': 'Add a provider and your own API key to start. Nothing leaves this device except the requests you send.',

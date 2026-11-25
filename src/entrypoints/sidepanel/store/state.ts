@@ -32,7 +32,12 @@ export interface State {
   activeId: string | null;
   activeConfigId: string;
   activeModelId: string;
-  streaming: { runId: string; messageId: string } | null;
+  /**
+   * In-flight runs by conversation. This is the only record of "a run is
+   * happening": the run shown by the panel is derived (`activeRun()`), so
+   * switching conversations cannot leave the two out of sync.
+   */
+  runs: Record<string, { runId: string; messageId: string }>;
   pending: boolean;
   error: string;
   toast: string;
@@ -60,7 +65,7 @@ export const [state, setState] = createStore<State>({
   activeId: null,
   activeConfigId: '',
   activeModelId: '',
-  streaming: null,
+  runs: {},
   pending: false,
   error: '',
   toast: '',

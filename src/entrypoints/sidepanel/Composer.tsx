@@ -1,7 +1,7 @@
 import { For, Show, createEffect, onCleanup, onMount } from 'solid-js';
 import { Camera, FileText, ImagePlus, MousePointer2, X } from 'lucide-solid';
 import { selectionActionLabel } from '@/core/selection';
-import { actions, enabledProviders, state } from './store';
+import { actions, activeRun, enabledProviders, state } from './store';
 import { ModelPicker } from './ModelPicker';
 import { formatNumber, t } from '@/i18n';
 
@@ -42,7 +42,7 @@ export function Composer() {
     onCleanup(() => observer.disconnect());
   });
 
-  const busy = () => Boolean(state.streaming) || state.pending;
+  const busy = () => Boolean(activeRun());
   const canSend = () => state.draft.trim().length > 0 && !busy();
 
   const submit = async () => {

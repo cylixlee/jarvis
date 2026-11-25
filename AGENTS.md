@@ -58,7 +58,7 @@ Trace this end to end before touching anything in the chat path.
 3. **`actions.run`** sets `pending`, calls `engineClient.ensure()` (mandatory, see below), then posts `run.start` with the **entire provider config including the API key**, the system prompt, params and `browserControl`. It arms a 12s timer that surfaces an error if `run.started` never arrives.
 4. **Engine** (`core/llm/run.ts`, offscreen) creates the assistant message (`status: 'streaming'`), a `RunRecord`, moves `activeLeafId` to the assistant message, rebuilds the branch with `repo.pathTo`, converts it with `toApiMessages`, trims it with `fitBudget`, and runs `Agent.continue()`.
 5. **Streaming** emits `run.delta` / `run.tool` on the BroadcastChannel. The panel appends those to `state.allMessages` **in memory only** (`appendDelta`, `applyToolEvent`) — no IDB write on the UI side. The engine persists its own copy of `parts` throttled to 150ms.
-6. **Finish**: the engine does one final `putMessage` (status, `durationMs`, `usage`, `error`), `finishRun`, then emits `run.done`. The panel clears `streaming` and calls `reloadMessages(activeId)`, replacing the in-memory approximation with the authoritative IDB rows. So rendering correctness ultimately depends on the engine's writes, never on the deltas.
+6. **Finish**: the engine does one final `putMessage` (status, `durationMs`, `usage`, `error`), `finishRun`, then emits `run.done`. The panel forgets the run and calls `reloadMessages(activeId)`, replacing the in-memory approximation with the authoritative IDB rows. So rendering correctness ultimately depends on the engine's writes, never on the deltas.
 
 Two independent copies of the same message exist while streaming. Any change to part shapes must be applied on both sides or the UI will flicker back to something else at `run.done`.
 
@@ -175,7 +175,9 @@ IndexedDB `jarvis`, version 1 (`src/core/storage/db.ts`):
 Each piece of module-level mutable state (`initialised`, `leaveGuard`/`pendingLeave`, `pageCleanup`) lives in exactly one module — keep it that way when adding code, or two instances will drift apart.
 
 - `state.allMessages` holds every message of the active conversation, not just the visible branch. `pathMessages()` / `siblingsOf()` derive the visible tree from it.
+- **`state.runs` is the only record of an in-flight run**, keyed by conversation id. What the panel renders is derived through `activeRun()` — there is deliberately no second `streaming` field to keep in sync. Every engine event carries a `runId` and must be routed by it (`liveIndex()` in `store/engine-events.ts`); resolving the target from "whatever is streaming on screen" paints a background run's tokens into the foreground message and both conversations then never finish. Runs are registered in `actions.run()` *before* `run.start` is posted, because the user can switch conversations while it is in flight.
 - Mutating the store always comes in pairs: `repo.*` for IDB, then `patchLocalConversation` / `setState` for the mirror. Both are needed.
+- **`setState` on an object *merges*, it does not replace**: `setState('runs', {})` leaves every existing key in place, so removed entries can never be deleted that way. Use `produce` with `delete` (see `forgetRun` in `store/sync.ts`). Arrays are different and do replace wholesale, which is why `refreshConversations()` is safe.
 - `state.ready` gates the whole UI. `actions.init()` opens the most recent conversation *before* flipping `ready`, so the panel never flashes an empty state.
 - Engine events are the only asynchronous writer. `handleEngineEvent` is registered once in `init()`; keep it that way.
 - The provider editor registers a leave guard (`setLeaveGuard`) that `requestLeave()` consults; navigation that would discard unsaved edits goes through `requestLeave`.
@@ -199,6 +201,7 @@ Deliberate dead code and unfinished paths. Remove or wire them up rather than bu
 - `models.list` is implemented in the engine but nothing calls it; the panel resolves models from its own `state.models` cache built by `refreshModels()`.
 - `run.usage` is emitted but the panel ignores it and re-reads usage from IDB after `run.done`.
 - `deleteMessage` does not clean up attachments.
+- Deleting a conversation while it is streaming (the per-row trash button) leaves the engine appending to a deleted row. `clearAllData` guards against this via `runningConversationIds()`; the single delete does not.
 - `fitBudget` is a character estimate, not a token count.
 
 ## Style

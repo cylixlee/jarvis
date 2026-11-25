@@ -43,3 +43,8 @@ export function enabledProviders(): ProviderConfig[] {
 export function modelsFor(configId: string): ModelInfo[] {
   return state.models[configId] ?? [];
 }
+
+/** The run the visible conversation is showing; undefined when it is idle. */
+export function activeRun(): { runId: string; messageId: string } | undefined {
+  return state.activeId ? state.runs[state.activeId] : undefined;
+}

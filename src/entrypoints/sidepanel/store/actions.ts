@@ -16,7 +16,7 @@ import { engineClient } from '../engineClient';
 import { handleEngineEvent } from './engine-events';
 import { pickDefaultModel, refreshModels } from './models';
 import { commitPageChange, connectPageBridge } from './page';
-import { activeConfig, activeConversation } from './selectors';
+import { activeConfig, activeConversation, activeRun } from './selectors';
 import {
   applyTheme,
   setState,
@@ -25,7 +25,13 @@ import {
   type SettingsTab,
   type State,
 } from './state';
-import { patchLocalConversation, refreshConversations, reloadMessages } from './sync';
+import {
+  forgetRun,
+  patchLocalConversation,
+  refreshConversations,
+  registerRun,
+  reloadMessages,
+} from './sync';
 
 /** Registered by the provider editor: returns true when leaving is safe. */
 let leaveGuard: (() => boolean) | null = null;
@@ -34,6 +40,11 @@ let initialised = false;
 
 export function setLeaveGuard(guard: (() => boolean) | null): void {
   leaveGuard = guard;
+}
+
+/** Conversations with a run in flight, whether or not they are on screen. */
+function runningConversationIds(): Set<string> {
+  return new Set(Object.keys(state.runs));
 }
 
 export const actions = {
@@ -136,7 +147,13 @@ export const actions = {
   },
 
   async openConversation(id: string): Promise<void> {
-    setState({ activeId: id, allMessages: [], pageSuspended: false, selection: '', streaming: null });
+    setState({
+      activeId: id,
+      allMessages: [],
+      pageSuspended: false,
+      selection: '',
+      pending: false,
+    });
     const conversation = state.conversations.find((candidate) => candidate.id === id);
     if (!conversation) return;
     setState({
@@ -151,6 +168,7 @@ export const actions = {
     setState({
       activeId: null,
       allMessages: [],
+      pending: false,
       draft: '',
       images: [],
       pageSuspended: false,
@@ -199,7 +217,7 @@ export const actions = {
 
   async send(raw: string): Promise<void> {
     const text = raw.trim();
-    if (!text || state.streaming || state.pending) return;
+    if (!text || activeRun()) return;
 
     const config = activeConfig();
     if (!config) {
@@ -281,7 +299,10 @@ export const actions = {
     modelId: string,
   ): Promise<void> {
     const runId = uid();
-    setState({ pending: true, streaming: { runId, messageId: '' } });
+    setState('pending', true);
+    // Register before the round trip: the user can switch conversations while
+    // `run.start` is still in flight, and `run.started` would then be missed.
+    registerRun(conversation.id, { runId, messageId: '' });
 
     // Make sure the engine document exists before the command is posted; a
     // BroadcastChannel message with no listener is silently dropped.
@@ -298,19 +319,22 @@ export const actions = {
     });
 
     setTimeout(() => {
-      if (state.streaming?.runId === runId && !state.streaming.messageId) {
-        setState({ pending: false, streaming: null, error: t('chat.error') });
-      }
+      const run = state.runs[conversation.id];
+      if (run?.runId !== runId || run.messageId) return;
+      forgetRun(runId);
+      setState('pending', false);
+      if (state.activeId === conversation.id) setState('error', t('chat.error'));
     }, 12_000);
   },
 
   abort(): void {
-    if (!state.streaming) return;
-    engineClient.send('run.abort', { runId: state.streaming.runId });
+    const run = activeRun();
+    if (!run) return;
+    engineClient.send('run.abort', { runId: run.runId });
   },
 
   regenerate(messageId: string): void {
-    if (state.streaming) return;
+    if (activeRun()) return;
     const message = state.allMessages.find((candidate) => candidate.id === messageId);
     const conversation = activeConversation();
     const config = activeConfig();
@@ -319,7 +343,7 @@ export const actions = {
   },
 
   async editUserMessage(messageId: string, text: string): Promise<void> {
-    if (state.streaming) return;
+    if (activeRun()) return;
     const message = state.allMessages.find((candidate) => candidate.id === messageId);
     const conversation = activeConversation();
     const config = activeConfig();
@@ -481,10 +505,20 @@ export const actions = {
   },
 
   async clearAllData(): Promise<void> {
+    // Deleting a conversation a run is writing into would leave the engine
+    // appending to a row nobody can reach, so those are always kept — including
+    // the ones running in the background.
+    const keep = runningConversationIds();
     for (const conversation of [...state.conversations]) {
+      if (keep.has(conversation.id)) continue;
       await repo.deleteConversation(conversation.id);
     }
-    setState({ conversations: [], activeId: null, allMessages: [] });
-    actions.setToast(t('about.cleared'));
+    await refreshConversations();
+    if (keep.size === 0) {
+      setState({ activeId: null, allMessages: [] });
+      actions.setToast(t('about.cleared'));
+      return;
+    }
+    actions.setToast(t('about.clearedExceptActive'));
   },
 };

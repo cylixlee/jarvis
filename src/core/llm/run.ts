@@ -257,32 +257,44 @@ export async function startRun(payload: RunStartPayload): Promise<void> {
   const code = errorText ? classify(errorText) : undefined;
   const usage = usageInput + usageOutput > 0 ? toUsage(usageInput, usageOutput, usageCost) : undefined;
 
-  await repo.putMessage({
-    ...assistant,
-    parts: plain(parts),
-    status,
-    durationMs: Date.now() - assistant.createdAt,
-    ...(usage ? { usage } : {}),
-    error:
-      status === 'error' && errorText
-        ? { code: code ?? 'unknown', message: errorText, retryable: isRetryable(code ?? 'unknown') }
-        : undefined,
-  });
-
-  activeRuns.delete(payload.runId);
-  await repo.finishRun(
-    payload.runId,
-    status === 'complete' ? 'done' : status === 'aborted' ? 'aborted' : 'error',
-  );
-
-  if (usage) {
-    emit('run.usage', { runId: payload.runId, input: usage.input, output: usage.output, cost: usage.cost });
+  // Finalisation must announce itself no matter what: a panel that never hears
+  // `run.done` keeps the conversation labelled "Answering…" forever, and there
+  // is nothing left to correct it.
+  try {
+    await repo.putMessage({
+      ...assistant,
+      parts: plain(parts),
+      status,
+      durationMs: Date.now() - assistant.createdAt,
+      ...(usage ? { usage } : {}),
+      error:
+        status === 'error' && errorText
+          ? { code: code ?? 'unknown', message: errorText, retryable: isRetryable(code ?? 'unknown') }
+          : undefined,
+    });
+    await repo.finishRun(
+      payload.runId,
+      status === 'complete' ? 'done' : status === 'aborted' ? 'aborted' : 'error',
+    );
+  } catch {
+    // Losing the final write is bad; staying silent about it is worse.
+  } finally {
+    activeRuns.delete(payload.runId);
+    if (usage) {
+      emit('run.usage', {
+        runId: payload.runId,
+        input: usage.input,
+        output: usage.output,
+        cost: usage.cost,
+      });
+    }
+    emit('run.done', {
+      runId: payload.runId,
+      status,
+      error:
+        status === 'error' && errorText ? { code: code ?? 'unknown', message: errorText } : undefined,
+    });
   }
-  emit('run.done', {
-    runId: payload.runId,
-    status,
-    error: status === 'error' && errorText ? { code: code ?? 'unknown', message: errorText } : undefined,
-  });
 
   const preview = (finalTextOf(parts) || errorText || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (preview) {

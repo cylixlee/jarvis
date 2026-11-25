@@ -35,9 +35,28 @@ export function Drawer() {
         >
           <div class="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
             <span class="text-[13px] font-semibold">{t('nav.chats')}</span>
-            <button type="button" class="btn btn-ghost btn-icon" onClick={() => actions.toggleDrawer(false)}>
-              <X size={15} />
-            </button>
+            <div class="flex items-center gap-0.5">
+              <Show when={state.conversations.length > 0}>
+                <ConfirmButton
+                  class="btn btn-ghost btn-icon text-[var(--muted)] hover:text-[var(--danger)]"
+                  title={t('about.clearData')}
+                  message={t('about.clearDataConfirm')}
+                  onConfirm={() => {
+                    void actions.clearAllData();
+                    actions.toggleDrawer(false);
+                  }}
+                >
+                  <Trash2 size={15} />
+                </ConfirmButton>
+              </Show>
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon"
+                onClick={() => actions.toggleDrawer(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
           </div>
 
           <div class="flex-1 overflow-y-auto p-2">
@@ -84,6 +103,12 @@ export function Drawer() {
                               if (event.key === 'Enter') commitRename();
                               if (event.key === 'Escape') setRenaming(null);
                             }}
+                          />
+                        </Show>
+                        <Show when={state.runs[conversation.id]}>
+                          <span
+                            class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--accent)]"
+                            title={t('chat.working')}
                           />
                         </Show>
                         <ConfirmButton

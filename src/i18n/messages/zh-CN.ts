@@ -145,6 +145,7 @@ export const zhCN: Record<MsgKey, string> = {
   'about.clearData': '删除所有会话',
   'about.clearDataConfirm': '删除全部会话与附件？此操作不可撤销。',
   'about.cleared': '所有会话已删除',
+  'about.clearedExceptActive': '已删除其他会话，正在生成的会话已保留',
 
   'onboarding.title': '欢迎使用 Jarvis',
   'onboarding.body': '添加一个服务商和你自己的 API Key 即可开始。除你主动发出的请求外，数据不会离开本机。',

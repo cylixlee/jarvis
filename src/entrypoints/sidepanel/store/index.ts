@@ -3,6 +3,7 @@ export type { State, PendingImage, SettingsTab } from './state';
 export {
   activeConfig,
   activeConversation,
+  activeRun,
   effectiveThinking,
   enabledProviders,
   modelsFor,
