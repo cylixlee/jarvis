@@ -1,9 +1,9 @@
-// Generates the extension PNG icons from public/icon/solid.svg.
+// Generates the extension PNG icons from public/icon/jarvis.svg.
 // Run with: node scripts/generate-icons.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Resvg } from '@resvg/resvg-js';
 
-const source = readFileSync('public/icon/solid.svg');
+const source = readFileSync('public/icon/jarvis.svg');
 const sizes = [16, 32, 48, 96, 128];
 
 for (const size of sizes) {

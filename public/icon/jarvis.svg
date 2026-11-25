@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Jarvis">
+  <title>Jarvis</title>
+  <!--
+    Bare mark, transparent background: a solid core inside a ring broken by
+    three slots (one up, two down).
+
+    Slots are 50 units wide at the 184 ring radius, cut radially, so the three
+    arcs stay readable down to 16px. No tile is drawn; the PNGs are transparent,
+    which keeps the mark legible on light toolbars and lets it read as a
+    logomark rather than an app icon.
+  -->
+  <defs>
+    <linearGradient id="jarvis-fg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e2a78" />
+      <stop offset="1" stop-color="#3d5afe" />
+    </linearGradient>
+  </defs>
+
+  <path
+    d="M 280.9 73.7 A 184 184 0 0 1 426.3 325.6
+       M 401.4 368.7 A 184 184 0 0 1 110.6 368.7
+       M 85.7 325.6 A 184 184 0 0 1 231.1 73.7"
+    fill="none"
+    stroke="url(#jarvis-fg)"
+    stroke-width="48"
+    stroke-linecap="butt"
+  />
+  <circle cx="256" cy="256" r="72" fill="url(#jarvis-fg)" />
+</svg>
