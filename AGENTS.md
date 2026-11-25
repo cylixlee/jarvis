@@ -156,7 +156,7 @@ IndexedDB `jarvis`, version 1 (`src/core/storage/db.ts`):
 | `attachments` | `id` | — |
 | `runs` | `id` | `by_status` → `status` |
 
-`chrome.storage.local` holds `settings.v1` and `providers.v1`. API keys are plain text by design (documented in the README).
+`chrome.storage.local` holds `settings.v1`, `providers.v1` and `ui.v1` (the active conversation id, with an explicit `null` meaning a new chat). API keys are plain text by design (documented in the README).
 
 - `src/core/storage/settings.ts` merges on read so older/partial values never break the UI. Add new fields to `DEFAULT_SETTINGS` in `src/core/types.ts`; the synchronous placeholder in `store/state.ts` derives from it, so there is no second list to keep in sync.
 - Provider probing (`src/entrypoints/sidepanel/providerProbe.ts`) hits `/models` with the provider-specific auth header, debounced 800ms, and skips when models already exist.
@@ -181,7 +181,7 @@ Each piece of module-level mutable state (`initialised`, `leaveGuard`/`pendingLe
 - **`state.runs` is the only record of an in-flight run**, keyed by conversation id. What the panel renders is derived through `activeRun()` — there is deliberately no second `streaming` field to keep in sync. Every engine event carries a `runId` and must be routed by it (`liveIndex()` in `store/engine-events.ts`); resolving the target from "whatever is streaming on screen" paints a background run's tokens into the foreground message and both conversations then never finish. Runs are registered in `actions.run()` *before* `run.start` is posted, because the user can switch conversations while it is in flight.
 - Mutating the store always comes in pairs: `repo.*` for IDB, then `patchLocalConversation` / `setState` for the mirror. Both are needed.
 - **`setState` on an object *merges*, it does not replace**: `setState('runs', {})` leaves every existing key in place, so removed entries can never be deleted that way. Use `produce` with `delete` (see `forgetRun` in `store/sync.ts`). Arrays are different and do replace wholesale, which is why `refreshConversations()` is safe.
-- `state.ready` gates the whole UI. `actions.init()` opens the most recent conversation *before* flipping `ready`, so the panel never flashes an empty state.
+- `state.ready` gates the whole UI. `actions.init()` reopens the conversation remembered in `ui.v1` *before* flipping `ready`, so the panel never flashes an empty state. A remembered `null` is the user's "+": stay on the empty new chat; an unknown id falls back to the most recent conversation.
 - Engine events are the only asynchronous writer. `handleEngineEvent` is registered once in `init()`; keep it that way.
 - The provider editor registers a leave guard (`setLeaveGuard`) that `requestLeave()` consults; navigation that would discard unsaved edits goes through `requestLeave`.
 

@@ -11,12 +11,14 @@ import * as repo from '@/core/storage/repos';
 import { uid } from '@/core/storage/db';
 import { loadSettings, saveSettings } from '@/core/storage/settings';
 import { loadProviders, saveProviders } from '@/core/storage/providers';
+import { loadUiState, rememberConversation } from '@/core/storage/ui';
 import { applyLocale, t } from '@/i18n';
 import { engineClient } from '../engineClient';
 import { handleEngineEvent } from './engine-events';
 import { pickDefaultModel, refreshModels } from './models';
 import { commitPageChange, connectPageBridge } from './page';
 import { activeConfig, activeConversation, activeRun } from './selectors';
+import { startupConversation } from './startup';
 import {
   applyTheme,
   setState,
@@ -62,10 +64,12 @@ export const actions = {
       setState('conversations', await repo.listConversations());
       engineClient.onEvent(handleEngineEvent);
 
-      // Open the most recent conversation before flipping `ready`, so the panel
-      // never flashes an empty state on top of an existing chat.
-      const first = state.conversations[0];
-      if (first) await actions.openConversation(first.id);
+      // Open where the user left off before flipping `ready`, so the panel
+      // never flashes an empty state on top of an existing chat. A remembered
+      // `null` means they pressed "+": keep the new chat empty.
+      const ui = await loadUiState();
+      const target = startupConversation(state.conversations, ui);
+      if (target) await actions.openConversation(target.id);
 
       setState('ready', true);
 
@@ -160,6 +164,7 @@ export const actions = {
     });
     const conversation = state.conversations.find((candidate) => candidate.id === id);
     if (!conversation) return;
+    rememberConversation(id);
     setState({
       activeConfigId: conversation.providerConfigId,
       activeModelId: conversation.modelId,
@@ -169,6 +174,7 @@ export const actions = {
   },
 
   newConversation(): void {
+    rememberConversation(null);
     setState({
       activeId: null,
       allMessages: [],
@@ -242,6 +248,7 @@ export const actions = {
       });
       setState('conversations', [conversation, ...state.conversations]);
       setState('activeId', conversation.id);
+      rememberConversation(conversation.id);
     }
 
     const parts: Part[] = [];
@@ -529,6 +536,7 @@ export const actions = {
     await refreshConversations();
     if (keep.size === 0) {
       setState({ activeId: null, allMessages: [] });
+      rememberConversation(null);
       actions.setToast(t('about.cleared'));
       return;
     }
