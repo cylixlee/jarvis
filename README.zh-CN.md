@@ -1,4 +1,4 @@
-# Jarvis
+![Jarvis](./docs/banner.png)
 
 [English](./README.md) | 中文
 
