@@ -1,4 +1,4 @@
-import { For, Show, createEffect } from 'solid-js';
+import { For, Show, createEffect, onCleanup, onMount } from 'solid-js';
 import { Camera, FileText, ImagePlus, MousePointer2, X } from 'lucide-solid';
 import { selectionActionLabel } from '@/core/selection';
 import { actions, enabledProviders, state } from './store';
@@ -9,12 +9,37 @@ export function Composer() {
   let textarea: HTMLTextAreaElement | undefined;
   let fileInput: HTMLInputElement | undefined;
 
-  createEffect(() => {
-    const value = state.draft;
+  const autosize = () => {
     if (!textarea) return;
+    // Chrome lays the panel out at ~zero width before giving it its real size
+    // (reliably so when it is opened by the keyboard command). At zero width
+    // the placeholder wraps one character per line and inflates scrollHeight
+    // past the clamp, so the empty box sticks at max height until a keystroke
+    // re-runs this effect. Wait for a real width instead.
+    if (textarea.clientWidth === 0) return;
     textarea.style.height = 'auto';
     textarea.style.height = `${Math.min(textarea.scrollHeight, 220)}px`;
-    void value;
+  };
+
+  createEffect(() => {
+    void state.draft;
+    autosize();
+  });
+
+  onMount(() => {
+    autosize();
+
+    // Re-measure when the panel gets its width or the user drags it wider /
+    // narrower. Only width changes matter, which also keeps the observer from
+    // feeding back into the height we just set.
+    let width = textarea?.clientWidth ?? 0;
+    const observer = new ResizeObserver(() => {
+      if (!textarea || textarea.clientWidth === width) return;
+      width = textarea.clientWidth;
+      autosize();
+    });
+    if (textarea) observer.observe(textarea);
+    onCleanup(() => observer.disconnect());
   });
 
   const busy = () => Boolean(state.streaming) || state.pending;
